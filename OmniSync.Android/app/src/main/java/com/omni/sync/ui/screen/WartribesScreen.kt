@@ -2,6 +2,8 @@ package com.omni.sync.ui.screen
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
@@ -9,6 +11,7 @@ import android.widget.FrameLayout
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceError
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -91,11 +94,24 @@ private enum class WartribesTab(val title: String, val toolId: String) {
 private const val PREFS = "wartribes"
 private const val DEFAULT_HUB = "https://hub.rancorous.online"
 
+private fun dashboardToolBase(hubBase: String): String =
+    hubBase.trimEnd('/') + "/gateway/tools/${WartribesTab.DASHBOARD.toolId}/"
+
+/** A disconnected phone can start from its cached Atlas instead of the remote launcher. */
+private fun hasInternet(context: Context): Boolean {
+    val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+    val capabilities = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
+    return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+}
+
 /** Only the selected tool owns a live WebView. A failed renderer must never kill Omni. */
-private class TabHost(val tab: WartribesTab) {
+private class TabHost(val tab: WartribesTab, val cacheOnly: Boolean) {
     var webView: WebView? = null
     @Volatile var toolPrefix: String? = null
     var disposed = false
+    var retryCount = 0
+    var retryTask: Runnable? = null
+    var failedNavigation = false
 }
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -114,6 +130,9 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
     val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
 
     val cache = remember { WartribesOfflineCache(context.applicationContext) }
+    var savedAtlasMode by remember(hubBase) {
+        mutableStateOf(!hasInternet(context) && cache.hasSavedAtlas(dashboardToolBase(hubBase)))
+    }
     cache.onStatus = { isOffline, savedAt ->
         mainHandler.post {
             offline = isOffline
@@ -125,7 +144,10 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
     fun lastToolUrl(tab: WartribesTab) = prefs.getString("last_${tab.name}", null)
 
     var generation by remember { mutableIntStateOf(0) }
-    val current = remember(selected, hubBase, generation) { TabHost(WartribesTab.values()[selected]) }
+    val current = remember(selected, hubBase, generation, savedAtlasMode) {
+        val tab = WartribesTab.values()[selected]
+        TabHost(tab, savedAtlasMode && tab == WartribesTab.DASHBOARD)
+    }
     var pageError by remember(current) { mutableStateOf<String?>(null) }
     val opened = remember(hubBase) { mutableSetOf<WartribesTab>() }
     val atlasCacheQueued = remember(hubBase) { AtomicBoolean(false) }
@@ -137,6 +159,28 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
                 ?.record("app", "failed", error = error, source = "CrashReportingTree",
                     eventName = "timber_exception", scope = "wartribes")
         }
+    }
+
+    fun cancelRetry(host: TabHost) {
+        host.retryTask?.let { mainHandler.removeCallbacks(it) }
+        host.retryTask = null
+    }
+
+    fun retryNavigation(host: TabHost, view: WebView, reason: String) {
+        if (host.disposed || host.webView !== view || host.retryTask != null) return
+        host.failedNavigation = true
+        val seconds = (2 shl host.retryCount.coerceAtMost(4)).coerceAtMost(30)
+        host.retryCount++
+        pageError = "$reason. Reconnecting automatically in ${seconds}s…"
+        val retry = Runnable {
+            host.retryTask = null
+            if (!host.disposed && host.webView === view) {
+                // Always restart through a GET launcher, never replay a login or mutation POST.
+                view.loadUrl(launcherUrl(host.tab))
+            }
+        }
+        host.retryTask = retry
+        mainHandler.postDelayed(retry, seconds * 1000L)
     }
 
     fun createView(host: TabHost, viewContext: Context): FrameLayout {
@@ -171,7 +215,7 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
                             val path = request.url.path.orEmpty()
                             // The Atlas is an iframe; onPageFinished on the host never sees its
                             // navigation. Start one background snapshot when the reader opens.
-                            if (tab == WartribesTab.DASHBOARD &&
+                            if (!host.cacheOnly && tab == WartribesTab.DASHBOARD &&
                                 (path.endsWith("/DevelopmentDashboard/atlas/magazine.html") ||
                                  path.endsWith("/DevelopmentDashboard/atlas/map.html")) &&
                                 atlasCacheQueued.compareAndSet(false, true)) {
@@ -193,7 +237,7 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
                             }
                             val hubHost = Uri.parse(hubBase).host ?: return null
                             return try {
-                                cache.intercept(request, hubHost, host.toolPrefix, lastToolUrl(tab))
+                                cache.intercept(request, hubHost, host.toolPrefix, lastToolUrl(tab), host.cacheOnly)
                             } catch (e: Exception) {
                                 android.util.Log.w("Wartribes", "WebView interception failed; using native request", e)
                                 null
@@ -201,14 +245,35 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
                         }
 
                         override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                            cancelRetry(host)
+                            host.failedNavigation = false
                             if (!documentStartInstalled)
                                 runCatching { view.evaluateJavascript(WartribesOfflineCache.OFFLINE_FETCH_SHIM, null) }
                                     .onFailure(::reportFailure)
                         }
 
+                        override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
+                            if (request.isForMainFrame && request.url.host == Uri.parse(hubBase).host &&
+                                errorResponse.statusCode in setOf(502, 503, 504, 520, 521, 522, 523, 524)) {
+                                retryNavigation(host, view, "Gateway temporarily unavailable (HTTP ${errorResponse.statusCode})")
+                            }
+                        }
+
+                        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                            if (request.isForMainFrame && request.url.host == Uri.parse(hubBase).host &&
+                                error.errorCode in setOf(ERROR_CONNECT, ERROR_TIMEOUT, ERROR_HOST_LOOKUP, ERROR_IO)) {
+                                retryNavigation(host, view, "Connection interrupted")
+                            }
+                        }
+
                         override fun onPageFinished(view: WebView, url: String) {
+                            if (!host.failedNavigation && !cache.offline) {
+                                host.retryCount = 0
+                                cancelRetry(host)
+                                pageError = null
+                            }
                             // Remember the real tool page so offline starts can skip the launcher.
-                            if (toolPrefixOf(Uri.parse(url)) != null && cache.isCached(url))
+                            if (!host.cacheOnly && toolPrefixOf(Uri.parse(url)) != null && cache.isCached(url))
                                 prefs.edit().putString("last_${tab.name}", url).apply()
                             runCatching { CookieManager.getInstance().flush() }.onFailure(::reportFailure)
                         }
@@ -216,6 +281,7 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
                         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                             // Android otherwise terminates the entire hosting app when Chromium dies.
                             reportFailure(IllegalStateException("Wartribes WebView renderer stopped"))
+                            cancelRetry(host)
                             (view.parent as? ViewGroup)?.removeView(view)
                             view.destroy()
                             host.webView = null
@@ -225,7 +291,12 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
                     }
                     val resume = if (tab in opened) lastToolUrl(tab) else null
                     opened.add(tab)
-                    loadUrl(resume?.takeIf { Uri.parse(it).host == Uri.parse(hubBase).host } ?: launcherUrl(tab))
+                    val entry = if (host.cacheOnly) {
+                        dashboardToolBase(hubBase) + "DevelopmentDashboard/atlas/magazine.html"
+                    } else {
+                        resume?.takeIf { Uri.parse(it).host == Uri.parse(hubBase).host } ?: launcherUrl(tab)
+                    }
+                    loadUrl(entry)
                 }
         } catch (error: Exception) {
             reportFailure(error)
@@ -279,10 +350,29 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
                             }
                         }
                     )
+                    if (cache.hasSavedAtlas(dashboardToolBase(hubBase))) {
+                        DropdownMenuItem(text = { Text("Open saved Atlas (offline)") }, onClick = {
+                            menuOpen = false
+                            selected = WartribesTab.DASHBOARD.ordinal
+                            prefs.edit().putInt("tab", selected).apply()
+                            savedAtlasMode = true
+                            generation++
+                        })
+                    }
+                    if (savedAtlasMode) {
+                        DropdownMenuItem(text = { Text("Return to live dashboard") }, onClick = {
+                            menuOpen = false
+                            selected = WartribesTab.DASHBOARD.ordinal
+                            savedAtlasMode = false
+                            opened.remove(WartribesTab.DASHBOARD)
+                            generation++
+                        })
+                    }
                     DropdownMenuItem(text = { Text("Open launcher (restart tool)") }, onClick = {
                         menuOpen = false
-                        val web = current.webView
-                        if (web != null) web.loadUrl(launcherUrl(current.tab)) else { opened.remove(current.tab); generation++ }
+                        savedAtlasMode = false
+                        opened.remove(current.tab)
+                        generation++
                     })
                     DropdownMenuItem(text = { Text("Settings & cache") }, onClick = {
                         menuOpen = false; showSettings = true
@@ -290,7 +380,7 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
                 }
             }
         }
-        StatusStrip(offline, cachedAt, saveStatus)
+        StatusStrip(offline || current.cacheOnly, cachedAt, saveStatus)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             key(current) {
                 AndroidView(
@@ -298,6 +388,7 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
                     onReset = null,
                     onRelease = { container ->
                         current.disposed = true
+                        cancelRetry(current)
                         container.removeAllViews()
                         current.webView?.let { runCatching { it.destroy() }.onFailure(::reportFailure) }
                         current.webView = null
@@ -330,7 +421,13 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
                     Spacer(Modifier.height(12.dp))
                     Text("Offline cache: ${cache.sizeBytes() / (1024 * 1024)} MB (max ${WartribesOfflineCache.MAX_TOTAL_BYTES / (1024 * 1024)} MB)",
                         style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { cache.clear(); showSettings = false }) { Text("Clear offline cache") }
+                    TextButton(onClick = {
+                        cache.clear()
+                        savedAtlasMode = false
+                        showSettings = false
+                        opened.remove(WartribesTab.DASHBOARD)
+                        generation++
+                    }) { Text("Clear offline cache") }
                 }
             },
             confirmButton = {
