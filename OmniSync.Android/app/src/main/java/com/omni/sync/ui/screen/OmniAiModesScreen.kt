@@ -373,6 +373,7 @@ fun OmniAiModesScreen(
     val status by client.status.collectAsState()
     val historyLoading by client.historyLoading.collectAsState()
     val createdKey by client.createdSessionKey.collectAsState()
+    val recoveredCreates by client.recoveredCreates.collectAsState()
     val online by signalRClient.hubAuthenticated.collectAsState()
     var busyPolicy by remember { mutableStateOf<T3BusyPolicyState?>(null) }
     var keepT3BusyUpdating by remember { mutableStateOf(false) }
@@ -458,10 +459,21 @@ fun OmniAiModesScreen(
     }
     fun putCreatePreview(row: SessionCreatePreview) = saveCreatePreviews(
         creationPreviews.filterNot { it.requestId == row.requestId } + row)
-    LaunchedEffect(sessions, creationPreviews) {
-        val synced = creationPreviews.filterNot { it.sessionKey != null &&
+    LaunchedEffect(sessions, creationPreviews, recoveredCreates) {
+        // A reconnect may have confirmed the exact, previously unacknowledged
+        // creation. Replace its optimistic card, never submit a second create.
+        val resolved = creationPreviews.map { preview ->
+            val match = recoveredCreates.lastOrNull { recovered ->
+                preview.sessionKey == null && preview.providerId == "t3" &&
+                    preview.kind == recovered.kind && preview.project.trim() == recovered.project &&
+                    preview.instruction.trim() == recovered.instruction
+            }
+            if (match != null) preview.copy(sessionKey = match.sessionKey,
+                status = "Created on PC · loading session…") else preview
+        }
+        val synced = resolved.filterNot { it.sessionKey != null &&
             sessions.any { session -> session.key == it.sessionKey } }
-        if (synced.size != creationPreviews.size) saveCreatePreviews(synced)
+        if (synced != creationPreviews) saveCreatePreviews(synced)
     }
     var addressMode by rememberSaveable { mutableStateOf(false) }
     var address by rememberSaveable { mutableStateOf("") }

@@ -90,6 +90,10 @@ data class NativeModelUi(
 data class NativeCatalogUi(val projects: List<NativeProjectUi>, val models: List<NativeModelUi>,
     val nativeModelSelectionReady: Boolean)
 data class AgentQueuedUi(val id: String, val text: String)
+/** Confirmed recovery of a previously unacknowledged T3 create. */
+data class RecoveredCapacityCreateUi(
+    val kind: String, val project: String, val instruction: String, val sessionKey: String
+)
 data class PendingAgentUi(
     val id: String, val target: String, val text: String, val state: String,
     val error: String?, val createdAt: Long,
@@ -330,6 +334,8 @@ class GenericAgentClient(
     private val lastBrowserLoadAttempt = Collections.synchronizedMap(mutableMapOf<String, Long>())
     private val _createdSessionKey = MutableStateFlow(providerPrefs.getString("lastCreatedSession", null))
     val createdSessionKey: StateFlow<String?> = _createdSessionKey
+    private val _recoveredCreates = MutableStateFlow<List<RecoveredCapacityCreateUi>>(emptyList())
+    val recoveredCreates: StateFlow<List<RecoveredCapacityCreateUi>> = _recoveredCreates
 
     init {
         synchronized(diskGuard) {
@@ -1586,17 +1592,48 @@ class GenericAgentClient(
         }
         for (key in keys) {
             val intent = pendingCapacityCreate(key) ?: continue
-            val target = intent.str("sessionId") ?: continue
             val first = intent.str("message") ?: continue
             val messageId = intent.str("queueId") ?: continue
             val workers = intent.get("maxWorkers")?.takeIf { it.isJsonPrimitive }?.asInt ?: 4
             val kind = intent.str("kind") ?: "t3/chatgpt"
-            val session = AgentSessionUi("t3",target,"Queued first instruction",kind,
-                "Unknown","Unknown",null,listOf("WaitForSlot"))
+            val project = intent.str("workspace") ?: continue
+            var target = intent.str("sessionId")
+            if (target == null) {
+                // The Hub journals clientRequestId for 24h. Resend only inside its
+                // safe window, with the ORIGINAL ID and options; never spawn an
+                // untracked replacement after an ambiguous acknowledgement.
+                val started = intent.get("createdAtMs")?.takeIf { it.isJsonPrimitive }?.asLong
+                    ?: continue // Pre-upgrade records have no safe automatic retry age.
+                if (System.currentTimeMillis() - started !in 0L..SAFE_RESUBMIT_WINDOW_MS) continue
+                val requestId = intent.str("requestId") ?: continue
+                val payload = mutableMapOf<String, Any?>(
+                    "provider" to "t3", "kind" to kind, "workspace" to project,
+                    "project" to project, "title" to intent.str("title"),
+                    "clientRequestId" to requestId)
+                intent.obj("modelSelection")?.let { payload["modelSelection"] =
+                    gson.fromJson(it, Map::class.java) }
+                val result = try { signalR.agentCall("sessions.create", payload).asJsonObject }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (_: Exception) { continue } // Keep intent for the next connection.
+                if (result.str("state") == "Failed") {
+                    persistCapacityCreate(key, null) // Hub definitively rejected creation.
+                    continue
+                }
+                target = (result.obj("result")?.obj("session") ?: result.obj("session"))?.str("id")
+                    ?: continue
+                intent.addProperty("sessionId", target)
+                persistCapacityCreate(key, intent) // Durably confirm before queuing.
+            }
+            val session = AgentSessionUi("t3", target, "Queued first instruction", kind,
+                "Unknown", "Unknown", null, listOf("WaitForSlot"))
             enqueueSession(session, first, if (kind == "t3/thread") "WhenIdle" else "WaitForSlot",
                 if (kind == "t3/thread") null else workers, messageId)
             persistCapacityCreate(key, null)
             _createdSessionKey.value = "t3:$target"
+            val resolved = RecoveredCapacityCreateUi(kind, project, first, "t3:$target")
+            _recoveredCreates.value = (_recoveredCreates.value.filterNot {
+                it.kind == kind && it.project == project && it.instruction == first
+            } + resolved).takeLast(20)
             recovered = "T3 session $target created; initial instruction queued."
         }
         recovered
@@ -1620,6 +1657,7 @@ class GenericAgentClient(
         val pending = pendingCapacityCreate(intentKey)
         val intent = pending ?: JsonObject().apply {
             addProperty("requestId",UUID.randomUUID().toString())
+            addProperty("createdAtMs",System.currentTimeMillis())
             addProperty("queueId",UUID.randomUUID().toString())
             addProperty("kind",kind)
             addProperty("workspace",workspace)
