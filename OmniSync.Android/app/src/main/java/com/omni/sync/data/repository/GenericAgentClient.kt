@@ -296,6 +296,20 @@ class GenericAgentClient(
     val lastProvider: StateFlow<String?> = _lastProvider
     private val _sessions = MutableStateFlow<List<AgentSessionUi>>(emptyList())
     val sessions: StateFlow<List<AgentSessionUi>> = _sessions
+    // Native T3 publishes Caffy badges through a separate desktop snapshot. A
+    // confirmed controls.read is more authoritative when that snapshot lags.
+    private data class VerifiedNativeCaffy(
+        val mode: String?, val paused: Boolean, val onceOnly: Boolean,
+        val intervalMinutes: Int?, val beginAt: Long?
+    )
+    private val verifiedNativeCaffy = Collections.synchronizedMap(mutableMapOf<String, VerifiedNativeCaffy>())
+    @Volatile private var lastNativeCaffySyncAt = 0L
+    private fun withVerifiedCaffy(session: AgentSessionUi): AgentSessionUi {
+        val state = verifiedNativeCaffy[session.key] ?: return session
+        return session.copy(caffyMode = state.mode, caffyPaused = state.paused,
+            caffyOnceOnly = state.onceOnly, caffyIntervalMinutes = state.intervalMinutes,
+            caffyBeginAt = state.beginAt)
+    }
     private val _history = MutableStateFlow<List<AgentHistoryUi>>(emptyList())
     val history: StateFlow<List<AgentHistoryUi>> = _history
     private val _olderHistoryCursor = MutableStateFlow<String?>(null)
@@ -829,7 +843,7 @@ class GenericAgentClient(
                 }
                 page.array("items")?.forEach { item ->
                     val session = item.asObjectOrNull()?.let { parseSession(it) } ?: return@forEach
-                    collected[session.key] = session
+                    collected[session.key] = withVerifiedCaffy(session)
                 }
                 _sessions.value = (collected.values +
                     previouslyKnown.filterNot { collected.containsKey(it.key) }).toList()
@@ -844,6 +858,22 @@ class GenericAgentClient(
             }
             if (complete) _sessions.value = collected.values.toList()
             if (collected.isNotEmpty()) saveSessions()
+            // The desktop's native Caffy catalogue may omit a freshly set badge.
+            // Reconcile displayed threads with read-only controls periodically,
+            // without delaying catalogue loading or resending any Caffy command.
+            val now = System.currentTimeMillis()
+            if (now - lastNativeCaffySyncAt > 60_000L &&
+                _sessions.value.any { it.kind == "t3/thread" }) {
+                lastNativeCaffySyncAt = now
+                scope.launch {
+                    _sessions.value.filter { it.kind == "t3/thread" &&
+                        it.capabilities.contains("RemoteControl") }.take(30).forEach { session ->
+                        if (!signalR.hubAuthenticated.value) return@launch
+                        try { sessionControls(session, timeoutSeconds = 12L) }
+                        catch (_: Exception) { /* No badge claim without verified status. */ }
+                    }
+                }
+            }
             if (!complete && warning.isNullOrBlank())
                 warning = "Session catalog is incomplete; showing cached conversations too."
             watchSelection()
@@ -1514,9 +1544,21 @@ class GenericAgentClient(
             "T3 session required"
         }
         check(signalR.hubAuthenticated.value) { "Hub offline" }
-        return signalR.agentCall("sessions.controls", mapOf(
+        val status = signalR.agentCall("sessions.controls", mapOf(
             "session" to mapOf("provider" to session.provider, "id" to session.id)
         ), timeoutSeconds).asJsonObject
+        if (session.kind == "t3/thread" && status.flag("caffyAvailable")) {
+            val caffy = status.obj("caffy")
+            val state = VerifiedNativeCaffy(
+                caffy?.str("mode"), caffy?.flag("paused") ?: false,
+                caffy?.flag("onceOnly") ?: false,
+                caffy?.get("intervalMinutes")?.takeUnless { it.isJsonNull }?.let { runCatching { it.asInt }.getOrNull() },
+                caffy?.get("beginAt")?.takeUnless { it.isJsonNull }?.let { runCatching { it.asLong }.getOrNull() }
+            )
+            verifiedNativeCaffy[session.key] = state
+            _sessions.value = _sessions.value.map { if (it.key == session.key) withVerifiedCaffy(it) else it }
+        }
+        return status
     }
 
     /** Native control with a returned payload (guest URL or newly created thread). */

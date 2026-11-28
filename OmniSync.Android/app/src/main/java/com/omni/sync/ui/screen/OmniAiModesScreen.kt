@@ -2402,10 +2402,10 @@ fun OmniAiModesScreen(
                             }
                         val age = shortAge(maxOf(activityMillis(session.lastActivityAt),
                             viewPrefs.getLong("visited:${session.key}", 0L)), now)
+                        val caffyBadge = desktopCaffyBadge(session, now)
                         if (compactMode) {
                             val snoozed = isSnoozed(session)
                             val persistentAttention = session.returnMarker != null
-                            val caffyBadge = desktopCaffyBadge(session, now)
                             val attentionReady = session.returnMarker == "ready" && !snoozed &&
                                 caffyBadge == null && !session.isRunning()
                             val cornerIndicators = snoozed || persistentAttention || caffyBadge != null
@@ -2509,6 +2509,12 @@ fun OmniAiModesScreen(
                                         fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                     else if (session.verificationPending) Text("VERIFY", color = p.amber,
                                         fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    // Show the same verified coffee-pot/mode badge in regular cards,
+                                    // not only the compact T3-style sidebar layout.
+                                    if (caffyBadge != null) {
+                                        Spacer(Modifier.width(5.dp))
+                                        T3CaffyCompactBadgeView(caffyBadge)
+                                    }
                                     Text(age, color = p.muted, fontSize = 11.sp,
                                         modifier = Modifier.padding(start = 6.dp))
                                 }
