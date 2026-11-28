@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.omni.sync.data.wartribes.AtlasOfflineStore
 import com.omni.sync.data.wartribes.WartribesOfflineCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -88,14 +89,14 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 private enum class WartribesTab(val title: String, val toolId: String) {
     DASHBOARD("Dashboard", "wartribes-development-dashboard"),
-    ASSETS("Asset Review", "wartribes-asset-review")
+    ASSETS("Asset Review", "wartribes-asset-review"),
+    ATLAS("Atlas", "")
 }
 
 private const val PREFS = "wartribes"
 private const val DEFAULT_HUB = "https://hub.rancorous.online"
 
-private fun dashboardToolBase(hubBase: String): String =
-    hubBase.trimEnd('/') + "/gateway/tools/${WartribesTab.DASHBOARD.toolId}/"
+private fun dashboardToolBase(hubBase: String): String = AtlasOfflineStore.toolBase(hubBase)
 
 /** A disconnected phone can start from its cached Atlas instead of the remote launcher. */
 private fun hasInternet(context: Context): Boolean {
@@ -105,7 +106,7 @@ private fun hasInternet(context: Context): Boolean {
 }
 
 /** Only the selected tool owns a live WebView. A failed renderer must never kill Omni. */
-private class TabHost(val tab: WartribesTab, val cacheOnly: Boolean) {
+private class TabHost(val tab: WartribesTab) {
     var webView: WebView? = null
     @Volatile var toolPrefix: String? = null
     var disposed = false
@@ -120,7 +121,12 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     var hubBase by remember { mutableStateOf(prefs.getString("hub_base", DEFAULT_HUB) ?: DEFAULT_HUB) }
-    var selected by remember { mutableIntStateOf(prefs.getInt("tab", 0).coerceIn(0, WartribesTab.values().lastIndex)) }
+    val cache = remember { WartribesOfflineCache(context.applicationContext) }
+    val atlasStore = remember { AtlasOfflineStore(context.applicationContext) }
+    var selected by remember { mutableIntStateOf(
+        if (!hasInternet(context)) WartribesTab.ATLAS.ordinal
+        else prefs.getInt("tab", 0).coerceIn(0, WartribesTab.values().lastIndex)
+    ) }
     var offline by remember { mutableStateOf(false) }
     var cachedAt by remember { mutableStateOf<Long?>(null) }
     var saveStatus by remember { mutableStateOf<String?>(null) }
@@ -129,10 +135,7 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
     val scope = rememberCoroutineScope()
     val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
 
-    val cache = remember { WartribesOfflineCache(context.applicationContext) }
-    var savedAtlasMode by remember(hubBase) {
-        mutableStateOf(!hasInternet(context) && cache.hasSavedAtlas(dashboardToolBase(hubBase)))
-    }
+    var atlasRefreshRequest by remember { mutableIntStateOf(0) }
     cache.onStatus = { isOffline, savedAt ->
         mainHandler.post {
             offline = isOffline
@@ -144,10 +147,7 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
     fun lastToolUrl(tab: WartribesTab) = prefs.getString("last_${tab.name}", null)
 
     var generation by remember { mutableIntStateOf(0) }
-    val current = remember(selected, hubBase, generation, savedAtlasMode) {
-        val tab = WartribesTab.values()[selected]
-        TabHost(tab, savedAtlasMode && tab == WartribesTab.DASHBOARD)
-    }
+    val current = remember(selected, hubBase, generation) { TabHost(WartribesTab.values()[selected]) }
     var pageError by remember(current) { mutableStateOf<String?>(null) }
     val opened = remember(hubBase) { mutableSetOf<WartribesTab>() }
     val atlasCacheQueued = remember(hubBase) { AtomicBoolean(false) }
@@ -215,7 +215,7 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
                             val path = request.url.path.orEmpty()
                             // The Atlas is an iframe; onPageFinished on the host never sees its
                             // navigation. Start one background snapshot when the reader opens.
-                            if (!host.cacheOnly && tab == WartribesTab.DASHBOARD &&
+                            if (tab == WartribesTab.DASHBOARD &&
                                 (path.endsWith("/DevelopmentDashboard/atlas/magazine.html") ||
                                  path.endsWith("/DevelopmentDashboard/atlas/map.html")) &&
                                 atlasCacheQueued.compareAndSet(false, true)) {
@@ -223,21 +223,19 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
                                     scope.launch {
                                         saveStatus = "Caching Atlas for offline..."
                                         val result = withContext(Dispatchers.IO) {
-                                            val uri = Uri.parse(hubBase)
-                                            val origin = "${uri.scheme}://${uri.encodedAuthority}"
-                                            val base = "$origin/gateway/tools/${tab.toolId}/"
-                                            cache.prefetchAtlasArchive(base + "dashboard/api/atlas-offline.zip", base) { count ->
-                                                mainHandler.post { saveStatus = "Caching Atlas: $count files..." }
-                                            }
+                                            atlasStore.sync(hubBase) { message ->
+                                                mainHandler.post { saveStatus = message }
+                                            }.fold(onSuccess = { "Saved Atlas for offline reading" },
+                                                onFailure = { "Atlas update unavailable: ${it.message}" })
                                         }
                                         saveStatus = result
-                                        if (result.startsWith("Atlas offline save failed")) atlasCacheQueued.set(false)
+                                        if (result.startsWith("Atlas update unavailable")) atlasCacheQueued.set(false)
                                     }
                                 }
                             }
                             val hubHost = Uri.parse(hubBase).host ?: return null
                             return try {
-                                cache.intercept(request, hubHost, host.toolPrefix, lastToolUrl(tab), host.cacheOnly)
+                                cache.intercept(request, hubHost, host.toolPrefix, lastToolUrl(tab))
                             } catch (e: Exception) {
                                 android.util.Log.w("Wartribes", "WebView interception failed; using native request", e)
                                 null
@@ -273,7 +271,7 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
                                 pageError = null
                             }
                             // Remember the real tool page so offline starts can skip the launcher.
-                            if (!host.cacheOnly && toolPrefixOf(Uri.parse(url)) != null && cache.isCached(url))
+                            if (toolPrefixOf(Uri.parse(url)) != null && cache.isCached(url))
                                 prefs.edit().putString("last_${tab.name}", url).apply()
                             runCatching { CookieManager.getInstance().flush() }.onFailure(::reportFailure)
                         }
@@ -291,11 +289,7 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
                     }
                     val resume = if (tab in opened) lastToolUrl(tab) else null
                     opened.add(tab)
-                    val entry = if (host.cacheOnly) {
-                        dashboardToolBase(hubBase) + "DevelopmentDashboard/atlas/magazine.html"
-                    } else {
-                        resume?.takeIf { Uri.parse(it).host == Uri.parse(hubBase).host } ?: launcherUrl(tab)
-                    }
+                    val entry = resume?.takeIf { Uri.parse(it).host == Uri.parse(hubBase).host } ?: launcherUrl(tab)
                     loadUrl(entry)
                 }
         } catch (error: Exception) {
@@ -331,7 +325,10 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
                     }, text = { Text(tab.title, maxLines = 1) })
                 }
             }
-            IconButton(onClick = { current.webView?.reload() ?: run { generation++ } }) { Icon(Icons.Default.Refresh, "Reload") }
+            IconButton(onClick = {
+                if (current.tab == WartribesTab.ATLAS) atlasRefreshRequest++
+                else current.webView?.reload() ?: run { generation++ }
+            }) { Icon(Icons.Default.Refresh, "Reload") }
             Box {
                 IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, "More") }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -345,44 +342,29 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
                             scope.launch {
                                 saveStatus = "Saving…"
                                 saveStatus = withContext(Dispatchers.IO) {
-                                    saveForOffline(cache, hubBase) { msg -> mainHandler.post { saveStatus = msg } }
+                                    saveForOffline(cache, atlasStore, hubBase) { msg -> mainHandler.post { saveStatus = msg } }
                                 }
                             }
                         }
                     )
-                    if (cache.hasSavedAtlas(dashboardToolBase(hubBase))) {
-                        DropdownMenuItem(text = { Text("Open saved Atlas (offline)") }, onClick = {
+                    if (current.tab != WartribesTab.ATLAS) {
+                        DropdownMenuItem(text = { Text("Open launcher (restart tool)") }, onClick = {
                             menuOpen = false
-                            selected = WartribesTab.DASHBOARD.ordinal
-                            prefs.edit().putInt("tab", selected).apply()
-                            savedAtlasMode = true
+                            opened.remove(current.tab)
                             generation++
                         })
                     }
-                    if (savedAtlasMode) {
-                        DropdownMenuItem(text = { Text("Return to live dashboard") }, onClick = {
-                            menuOpen = false
-                            selected = WartribesTab.DASHBOARD.ordinal
-                            savedAtlasMode = false
-                            opened.remove(WartribesTab.DASHBOARD)
-                            generation++
-                        })
-                    }
-                    DropdownMenuItem(text = { Text("Open launcher (restart tool)") }, onClick = {
-                        menuOpen = false
-                        savedAtlasMode = false
-                        opened.remove(current.tab)
-                        generation++
-                    })
                     DropdownMenuItem(text = { Text("Settings & cache") }, onClick = {
                         menuOpen = false; showSettings = true
                     })
                 }
             }
         }
-        StatusStrip(offline || current.cacheOnly, cachedAt, saveStatus)
+        if (current.tab != WartribesTab.ATLAS) StatusStrip(offline, cachedAt, saveStatus)
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            key(current) {
+            if (current.tab == WartribesTab.ATLAS) {
+                AtlasOfflineScreen(atlasStore, hubBase, atlasRefreshRequest, onExit)
+            } else key(current) {
                 AndroidView(
                     factory = { createView(current, it) },
                     onReset = null,
@@ -423,7 +405,9 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
                         style = MaterialTheme.typography.bodySmall)
                     TextButton(onClick = {
                         cache.clear()
-                        savedAtlasMode = false
+                        atlasStore.clear()
+                        selected = WartribesTab.DASHBOARD.ordinal
+                        prefs.edit().putInt("tab", selected).apply()
                         showSettings = false
                         opened.remove(WartribesTab.DASHBOARD)
                         generation++
@@ -477,16 +461,18 @@ private fun toolPrefixOf(uri: Uri): String? =
  * active/recent/captured tasks and image captures; WAR state per pipeline and
  * media of attempts awaiting review plus approved images. Runs on Dispatchers.IO.
  */
-private fun saveForOffline(cache: WartribesOfflineCache, hubBase: String, progress: (String) -> Unit): String {
+private fun saveForOffline(cache: WartribesOfflineCache, atlasStore: AtlasOfflineStore,
+                           hubBase: String, progress: (String) -> Unit): String {
     val origin = Uri.parse(hubBase).let { "${it.scheme}://${it.encodedAuthority}" }
     val urls = LinkedHashSet<String>()
     try {
         // Cache even the Atlas chapters and images that have not been opened yet.
         val dashboardBase = "$origin/gateway/tools/${WartribesTab.DASHBOARD.toolId}/"
         progress("Saving Atlas for offline...")
-        val atlasResult = cache.prefetchAtlasArchive(dashboardBase + "dashboard/api/atlas-offline.zip", dashboardBase) {
-            count -> progress("Saving Atlas: $count files...")
-        }
+        val atlasResult = atlasStore.sync(hubBase, progress).fold(
+            onSuccess = { "Saved Atlas offline" },
+            onFailure = { "Atlas update unavailable: ${it.message}" }
+        )
         // WDD
         val wdd = dashboardBase + "dashboard/"
         progress("Saving dashboard state…")
