@@ -2,8 +2,10 @@ package com.omni.sync.data.wartribes
 
 import android.content.Context
 import android.util.AtomicFile
+import android.webkit.WebResourceResponse
 import android.webkit.CookieManager
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -29,6 +31,63 @@ class AtlasOfflineStore(context: Context) {
 
     @Synchronized fun pin(snapshot: Snapshot) { readers += snapshot.id }
     @Synchronized fun unpin(snapshot: Snapshot) { readers -= snapshot.id }
+
+    /** The Gateway may mount the dashboard HTML at its root or under DevelopmentDashboard. */
+    fun embeddedAtlasRelativePath(path: String): String? {
+        val base = "/gateway/tools/wartribes-development-dashboard/"
+        if (!path.startsWith(base)) return null
+        val tail = path.removePrefix(base)
+        return when {
+            tail.startsWith("atlas/") -> tail.removePrefix("atlas/")
+            tail.startsWith("DevelopmentDashboard/atlas/") ->
+                tail.removePrefix("DevelopmentDashboard/atlas/")
+            else -> null
+        }
+    }
+
+    /** Serve the Dashboard's iframe from the same complete local snapshot as the Atlas tab. */
+    fun serveEmbedded(snapshot: Snapshot, relative: String): WebResourceResponse {
+        if (!validPath(relative)) return embeddedMissing()
+        val file = File(snapshot.directory, relative)
+        if (!file.isFile) return embeddedMissing()
+        val extension = relative.substringAfterLast('.', "").lowercase()
+        val mime = when (extension) {
+            "html", "htm" -> "text/html"
+            "css" -> "text/css"
+            "js", "mjs" -> "text/javascript"
+            "json" -> "application/json"
+            "svg" -> "image/svg+xml"
+            "png" -> "image/png"
+            "jpg", "jpeg" -> "image/jpeg"
+            "webp" -> "image/webp"
+            "gif" -> "image/gif"
+            "woff2" -> "font/woff2"
+            "woff" -> "font/woff"
+            "ttf" -> "font/ttf"
+            "mp4" -> "video/mp4"
+            "webm" -> "video/webm"
+            else -> "application/octet-stream"
+        }
+        val encoding = if (extension in setOf("html", "htm", "css", "js", "mjs", "json", "svg"))
+            "utf-8" else null
+        return WebResourceResponse(mime, encoding, 200, "OK",
+            mapOf("Cache-Control" to "no-store", "X-Atlas-Source" to "phone"), file.inputStream())
+    }
+
+    /** Never fall through to the Hub login or a blocked iframe when Atlas is missing. */
+    fun embeddedMissing(): WebResourceResponse = WebResourceResponse(
+        "text/plain", "utf-8", 404, "Atlas asset unavailable", emptyMap(),
+        ByteArrayInputStream(ByteArray(0)))
+
+    fun embeddedNotSaved(): WebResourceResponse {
+        val html = """<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+            <body style="background:#171513;color:#ece5d8;font:15px system-ui;padding:24px">
+            <h3>Preparing Atlas</h3><p>Downloading the complete Atlas to your phone.</p>
+            <p>If it does not load, open the <b>Atlas</b> tab above and tap Sync while connected.
+            Your saved copy will work without Internet.</p></body>"""
+        return WebResourceResponse("text/html", "utf-8", 200, "OK", emptyMap(),
+            ByteArrayInputStream(html.toByteArray(Charsets.UTF_8)))
+    }
 
     @Synchronized fun clear() {
         // Open readers may still have file streams; callers should switch tabs first.

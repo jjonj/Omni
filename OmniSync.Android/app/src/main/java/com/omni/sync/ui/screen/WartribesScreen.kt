@@ -108,6 +108,7 @@ private fun hasInternet(context: Context): Boolean {
 /** Only the selected tool owns a live WebView. A failed renderer must never kill Omni. */
 private class TabHost(val tab: WartribesTab) {
     var webView: WebView? = null
+    @Volatile var atlasSnapshot: AtlasOfflineStore.Snapshot? = null
     @Volatile var toolPrefix: String? = null
     var disposed = false
     var retryCount = 0
@@ -213,11 +214,13 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
                         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                             if (request.isForMainFrame) host.toolPrefix = toolPrefixOf(request.url)
                             val path = request.url.path.orEmpty()
-                            // The Atlas is an iframe; onPageFinished on the host never sees its
-                            // navigation. Start one background snapshot when the reader opens.
-                            if (tab == WartribesTab.DASHBOARD &&
-                                (path.endsWith("/DevelopmentDashboard/atlas/magazine.html") ||
-                                 path.endsWith("/DevelopmentDashboard/atlas/map.html")) &&
+                            val hubHost = Uri.parse(hubBase).host ?: return null
+                            val atlasAsset = if (tab == WartribesTab.DASHBOARD &&
+                                request.url.host.equals(hubHost, ignoreCase = true))
+                                atlasStore.embeddedAtlasRelativePath(path) else null
+                            // The iframe can live under either Gateway path. Capture all Atlas
+                            // files once; the iframe itself always reads from the phone.
+                            if (atlasAsset in setOf("magazine.html", "map.html") &&
                                 atlasCacheQueued.compareAndSet(false, true)) {
                                 mainHandler.post {
                                     scope.launch {
@@ -229,11 +232,37 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
                                                 onFailure = { "Atlas update unavailable: ${it.message}" })
                                         }
                                         saveStatus = result
-                                        if (result.startsWith("Atlas update unavailable")) atlasCacheQueued.set(false)
+                                        if (result.startsWith("Atlas update unavailable")) {
+                                            atlasCacheQueued.set(false)
+                                        } else {
+                                            // Publish the complete new snapshot and reload both the
+                                            // visible reader and hidden Atlas index, without a Hub iframe.
+                                            synchronized(host) {
+                                                host.atlasSnapshot?.let(atlasStore::unpin)
+                                                host.atlasSnapshot = null
+                                            }
+                                            host.webView?.evaluateJavascript(
+                                                "document.querySelectorAll('iframe[src*=\"atlas/\"]').forEach(f=>f.src=f.src)", null)
+                                        }
                                     }
                                 }
                             }
-                            val hubHost = Uri.parse(hubBase).host ?: return null
+                            if (atlasAsset != null) {
+                                return try {
+                                    val snapshot = synchronized(host) {
+                                        host.atlasSnapshot ?: atlasStore.current()?.also {
+                                            host.atlasSnapshot = it
+                                            atlasStore.pin(it)
+                                        }
+                                    }
+                                    if (snapshot != null) atlasStore.serveEmbedded(snapshot, atlasAsset)
+                                    else if (atlasAsset.endsWith(".html")) atlasStore.embeddedNotSaved()
+                                    else atlasStore.embeddedMissing()
+                                } catch (error: Exception) {
+                                    android.util.Log.w("Wartribes", "Could not serve saved Atlas", error)
+                                    atlasStore.embeddedMissing()
+                                }
+                            }
                             return try {
                                 cache.intercept(request, hubHost, host.toolPrefix, lastToolUrl(tab))
                             } catch (e: Exception) {
@@ -280,6 +309,10 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
                             // Android otherwise terminates the entire hosting app when Chromium dies.
                             reportFailure(IllegalStateException("Wartribes WebView renderer stopped"))
                             cancelRetry(host)
+                            synchronized(host) {
+                                host.atlasSnapshot?.let(atlasStore::unpin)
+                                host.atlasSnapshot = null
+                            }
                             (view.parent as? ViewGroup)?.removeView(view)
                             view.destroy()
                             host.webView = null
@@ -371,6 +404,10 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
                     onRelease = { container ->
                         current.disposed = true
                         cancelRetry(current)
+                        synchronized(current) {
+                            current.atlasSnapshot?.let(atlasStore::unpin)
+                            current.atlasSnapshot = null
+                        }
                         container.removeAllViews()
                         current.webView?.let { runCatching { it.destroy() }.onFailure(::reportFailure) }
                         current.webView = null
