@@ -2,6 +2,8 @@ package com.omni.sync.ui.screen
 
 import android.graphics.BitmapFactory
 import android.content.Intent
+import android.content.Context
+import android.content.SharedPreferences
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -53,6 +55,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -102,6 +106,55 @@ import org.json.JSONObject
 import java.io.File
 import java.util.Base64
 
+// Phone-local deferral, scoped to the current request rather than future rounds.
+private fun MobileInboxItem.requestKey(): String = JSONArray().apply {
+    put(key)
+    put(review?.round?.optInt("number") ?: 0)
+    put(question?.optString("prompt").orEmpty())
+}.toString()
+
+private const val INBOX_SNOOZES = "inbox_snoozes"
+
+private fun readInboxSnoozes(prefs: SharedPreferences): Map<String, Long> {
+    val json = runCatching { JSONObject(prefs.getString(INBOX_SNOOZES, "{}") ?: "{}") }
+        .getOrElse { JSONObject() }
+    val now = System.currentTimeMillis()
+    return json.keys().asSequence().map { it to json.optLong(it) }
+        .filter { it.second > now }.toMap()
+}
+
+private fun saveInboxSnoozes(prefs: SharedPreferences, snoozes: Map<String, Long>) {
+    val json = JSONObject()
+    snoozes.filterValues { it > System.currentTimeMillis() }.forEach { (key, until) ->
+        json.put(key, until)
+    }
+    prefs.edit().putString(INBOX_SNOOZES, json.toString()).apply()
+}
+
+@Composable
+private fun InboxDeferActions(enabled: Boolean, onSkip: () -> Unit, onSnooze: (Long) -> Unit) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(onClick = onSkip, enabled = enabled, modifier = Modifier.weight(1f)) {
+            Text("Skip")
+        }
+        Box(Modifier.weight(1f)) {
+            OutlinedButton(onClick = { menuOpen = true }, enabled = enabled,
+                modifier = Modifier.fillMaxWidth()) { Text("Snooze") }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                listOf("1 hour" to 3_600_000L, "24 hours" to 86_400_000L,
+                    "1 week" to 604_800_000L).forEach { (label, duration) ->
+                    DropdownMenuItem(text = { Text(label) }, onClick = {
+                        menuOpen = false
+                        if (enabled) onSnooze(duration)
+                    })
+                }
+            }
+        }
+    }
+}
+
 /**
  * Human-owned review surface; never used for automatic agent approvals.
  * Read previews from synced files; resolve decisions through the authenticated
@@ -131,6 +184,11 @@ fun TaskBoardReviewScreen(onClose: () -> Unit, phoneWriter: TaskBoardPhoneClient
     var contextExpanded by remember { mutableStateOf(false) }
     val reviewImages = remember { mutableStateListOf<MobileReviewAttachment>() }
     val context = LocalContext.current
+    val inboxPreferences = remember(context) {
+        context.getSharedPreferences("taskboard_review_inbox", Context.MODE_PRIVATE)
+    }
+    var snoozes by remember(inboxPreferences) { mutableStateOf(readInboxSnoozes(inboxPreferences)) }
+    var skipped by remember { mutableStateOf<Set<String>>(emptySet()) }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         scope.launch {
@@ -169,6 +227,30 @@ fun TaskBoardReviewScreen(onClose: () -> Unit, phoneWriter: TaskBoardPhoneClient
     var openCount by remember { mutableStateOf(0) }
     fun refresh() { refreshNonce++ }
 
+    // Advance in queue order, wrapping around, without revisiting skipped requests.
+    fun advanceFrom(item: MobileInboxItem, remove: Boolean) {
+        val index = queue.indexOfFirst { it.key == item.key }
+        val ordered = if (index < 0) queue.filterNot { it.key == item.key }
+            else queue.drop(index + 1) + queue.take(index)
+        if (remove) queue = queue.filterNot { it.key == item.key }
+        openCount = queue.count { !it.historical }
+        selected = ordered.firstOrNull { it.requestKey() !in skipped }?.key
+        if (selected == null) queueOpen = true
+    }
+
+    fun defer(item: MobileInboxItem, duration: Long? = null) {
+        if (saving || item.historical) return
+        if (duration == null) {
+            skipped = skipped + item.requestKey()
+            reviewNotice = "Skipped for this pass. Still available in Queue."
+        } else {
+            snoozes = snoozes + (item.requestKey() to (System.currentTimeMillis() + duration))
+            saveInboxSnoozes(inboxPreferences, snoozes)
+            reviewNotice = "Snoozed on this device."
+        }
+        advanceFrom(item, remove = duration != null)
+    }
+
     // A single poller owns selection and queue updates. No local synced
     // manifest can put an already answered request back into the live Inbox.
     LaunchedEffect(showResolved, refreshNonce) {
@@ -179,13 +261,21 @@ fun TaskBoardReviewScreen(onClose: () -> Unit, phoneWriter: TaskBoardPhoneClient
                     if (!saving) {
                         live = true
                         pendingCount = fresh.pendingCount
-                        openCount = fresh.items.count { !it.historical }
-                        queue = fresh.items.filter { it.historical == showResolved }.filterNot { item ->
-                            !item.historical && item.review?.manifestRevision != null &&
-                                submittedRounds[item.key] == item.review.manifestRevision
+                        val now = System.currentTimeMillis()
+                        val activeSnoozes = snoozes.filterValues { it > now }
+                        if (activeSnoozes != snoozes) {
+                            snoozes = activeSnoozes
+                            saveInboxSnoozes(inboxPreferences, snoozes)
                         }
+                        val visible = fresh.items.filterNot { item ->
+                            !item.historical && ((snoozes[item.requestKey()] ?: 0L) > now ||
+                                (item.review?.manifestRevision != null &&
+                                    submittedRounds[item.key] == item.review.manifestRevision))
+                        }
+                        openCount = visible.count { !it.historical }
+                        queue = visible.filter { it.historical == showResolved }
                         if (selected == null || queue.none { it.key == selected }) {
-                            selected = queue.firstOrNull()?.key
+                            selected = queue.firstOrNull { it.historical || it.requestKey() !in skipped }?.key
                         }
                         connectionNotice = fresh.warnings.takeIf { it.isNotEmpty() }
                             ?.let { "${it.size} PC board/review read warning(s). " + it.first() }
@@ -290,9 +380,7 @@ fun TaskBoardReviewScreen(onClose: () -> Unit, phoneWriter: TaskBoardPhoneClient
                     "applied", "queued" -> {
                         val key = selectedItem?.key ?: return@onSuccess
                         submittedRounds = submittedRounds + (key to current.manifestRevision)
-                        queue = queue.filterNot { it.key == key }
-                        openCount = (openCount - 1).coerceAtLeast(0)
-                        selected = queue.firstOrNull()?.key
+                        selectedItem?.let { advanceFrom(it, remove = true) }
                         reviewImages.clear()
                         reviewNotice = if (receipt.status == "queued")
                             "Review saved on phone. Pending edits will retry on reconnection."
@@ -329,9 +417,7 @@ fun TaskBoardReviewScreen(onClose: () -> Unit, phoneWriter: TaskBoardPhoneClient
             }.onSuccess { receipt ->
                 when (receipt.status) {
                     "applied", "queued" -> {
-                        queue = queue.filterNot { it.key == item.key }
-                        openCount = (openCount - 1).coerceAtLeast(0)
-                        selected = queue.firstOrNull()?.key
+                        advanceFrom(item, remove = true)
                         error = null
                         reviewNotice = if (receipt.status == "queued")
                             "Answer saved on phone; it will sync on reconnection."
@@ -426,6 +512,7 @@ fun TaskBoardReviewScreen(onClose: () -> Unit, phoneWriter: TaskBoardPhoneClient
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(queue, key = { it.key }) { item ->
                         ReviewQueueCard(item, isSelected = item.key == selected, onClick = {
+                            skipped = skipped - item.requestKey()
                             selected = item.key
                             error = null
                             reviewNotice = null
@@ -515,6 +602,13 @@ fun TaskBoardReviewScreen(onClose: () -> Unit, phoneWriter: TaskBoardPhoneClient
                             style = MaterialTheme.typography.bodySmall)
                     }
                     TextButton(onClick = { onOpenTask(selectedItem) }) { Text("Full task details") }
+                }
+            }
+            if (!selectedItem.historical) {
+                Surface(Modifier.fillMaxWidth(), tonalElevation = 3.dp) {
+                    Box(Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
+                        InboxDeferActions(!saving, { defer(selectedItem) }, { defer(selectedItem, it) })
+                    }
                 }
             }
             return@Column
@@ -709,6 +803,13 @@ fun TaskBoardReviewScreen(onClose: () -> Unit, phoneWriter: TaskBoardPhoneClient
             "approve" -> "Approve"
             "rank" -> "Rank"
             else -> "Send"
+        }
+        if (!selectedItem.historical) {
+            Surface(Modifier.fillMaxWidth(), tonalElevation = 3.dp) {
+                Box(Modifier.padding(horizontal = 10.dp, vertical = 2.dp)) {
+                    InboxDeferActions(!saving, { defer(selectedItem) }, { defer(selectedItem, it) })
+                }
+            }
         }
         Surface(Modifier.fillMaxWidth(), tonalElevation = 3.dp, shadowElevation = 6.dp) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
