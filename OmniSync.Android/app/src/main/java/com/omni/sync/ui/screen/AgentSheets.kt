@@ -1,5 +1,7 @@
 package com.omni.sync.ui.screen
 
+import com.omni.sync.ui.components.OmniFormField
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -25,7 +27,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -222,7 +223,7 @@ fun HandoverSheet(
             FieldLabel("Continue with")
             ProviderSegments(targets, target) { target = it }
             FieldLabel("Context handed over · editable")
-            OutlinedTextField(summary, { summary = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, color = p.text))
+            OmniFormField(summary, { summary = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, color = p.text))
             Row(Modifier.fillMaxWidth().padding(top = 8.dp).clickable { archive = !archive }, verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(archive, { archive = it })
                 Text("Archive this session afterwards", fontSize = 13.sp, color = p.text)
@@ -299,12 +300,12 @@ fun NewSessionSheet(
                 }
             }
             if (custom) {
-                OutlinedTextField(folder, { folder = it }, Modifier.fillMaxWidth().padding(top = 6.dp), placeholder = { Text("C:\\Dev\\MyProject") }, singleLine = true)
+                OmniFormField(folder, { folder = it }, Modifier.fillMaxWidth().padding(top = 6.dp), placeholder = { Text("C:\\Dev\\MyProject") }, singleLine = true)
             }
 
             if (isTerminal) {
                 FieldLabel("Command")
-                OutlinedTextField(
+                OmniFormField(
                     command, { command = it },
                     Modifier.fillMaxWidth(),
                     singleLine = true,
@@ -331,7 +332,7 @@ fun NewSessionSheet(
                     AgentRadioOption(option.name, option.text.ifBlank { "Write your own first message" }, option == preset) { preset = option }
                 }
                 if (preset.text.isBlank()) {
-                    OutlinedTextField(customText, { customText = it }, Modifier.fillMaxWidth().heightIn(min = 96.dp).padding(top = 4.dp), placeholder = { Text("What should the agent do?") })
+                    OmniFormField(customText, { customText = it }, Modifier.fillMaxWidth().heightIn(min = 96.dp).padding(top = 4.dp), placeholder = { Text("What should the agent do?") })
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -352,7 +353,7 @@ fun RenameSheet(session: AgentSessionState, onSave: (String) -> Unit, onDismiss:
     AgentSheet(onDismiss) {
         SheetTitle("Rename", "The name is kept by Omni on the PC; the provider's transcript is not changed.")
         Column(Modifier.padding(horizontal = 14.dp)) {
-            OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Session name") })
+            OmniFormField(title, { title = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Session name") })
             Text(
                 "Use the original title",
                 fontSize = 12.sp, fontWeight = FontWeight.Bold, color = p.muted,

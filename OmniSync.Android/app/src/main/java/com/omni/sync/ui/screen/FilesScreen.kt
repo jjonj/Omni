@@ -1,5 +1,11 @@
 package com.omni.sync.ui.screen
 
+import omni.ui.OmniColors
+
+import com.omni.sync.ui.components.OmniFormField
+import com.omni.sync.ui.components.OmniPanel
+import omni.ui.OmniIconButton
+
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -199,7 +205,7 @@ fun FilesScreen(
                             )
                             if (isGitRepo) {
                                 Spacer(Modifier.width(8.dp))
-                                IconButton(onClick = { showGitDialog = true }) {
+                                OmniIconButton(onClick = { showGitDialog = true }) {
                                     Icon(
                                         imageVector = Icons.Default.Menu, // Using Menu as placeholder for branch/git icon
                                         contentDescription = "Git Log",
@@ -275,28 +281,28 @@ fun FilesScreen(
                 },
                 navigationIcon = {
                     if (showBookmarksList) {
-                        IconButton(onClick = { showBookmarksList = false }) {
+                        OmniIconButton(onClick = { showBookmarksList = false }) {
                             Icon(Icons.Default.Close, "Close Bookmarks")
                         }
                     } else if (currentPath.isNotEmpty() && currentPath != "/") {
-                        IconButton(onClick = { filesViewModel.loadDirectory(getParentPath(currentPath)) }) {
+                        OmniIconButton(onClick = { filesViewModel.loadDirectory(getParentPath(currentPath)) }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
                         }
                     }
                 },
                 actions = {
                     if (currentPath.isNotEmpty() && currentPath != "/") {
-                        IconButton(onClick = { filesViewModel.bookmarkCurrentDirectory() }) {
+                        OmniIconButton(onClick = { filesViewModel.bookmarkCurrentDirectory() }) {
                             Icon(
                                 if (filesViewModel.isBookmarked(currentPath)) Icons.Default.Star else Icons.Default.StarBorder,
                                 contentDescription = "Bookmark Current Folder"
                             )
                         }
                     }
-                    IconButton(onClick = { filesViewModel.loadDirectory("") }) {
+                    OmniIconButton(onClick = { filesViewModel.loadDirectory("") }) {
                         Icon(Icons.Default.Home, contentDescription = "Home")
                     }
-                    IconButton(onClick = { filesViewModel.loadDirectory(currentPath) }) {
+                    OmniIconButton(onClick = { filesViewModel.loadDirectory(currentPath) }) {
                         Icon(Icons.Default.Refresh, contentDescription = "Refresh")
                     }
                 }
@@ -325,13 +331,13 @@ fun FilesScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth().padding(end = 8.dp)
                     ) {
-                        IconButton(onClick = { 
+                        OmniIconButton(onClick = { 
                             showBookmarksList = !showBookmarksList
                             if (showBookmarksList) showCachesList = false
                         }) {
                             Icon(if (showBookmarksList) Icons.Default.Close else Icons.Default.Menu, contentDescription = "Manage Bookmarks")
                         }
-                        IconButton(onClick = { 
+                        OmniIconButton(onClick = { 
                             showCachesList = !showCachesList
                             if (showCachesList) showBookmarksList = false
                         }) {
@@ -384,7 +390,7 @@ fun FilesScreen(
                 .fillMaxSize()
         ) {
             // --- Search Bar ---
-            OutlinedTextField(
+            OmniFormField(
                 value = searchQuery,
                 onValueChange = { newText ->
                     val wasPaste = newText.length - searchQuery.length >= 3
@@ -406,7 +412,7 @@ fun FilesScreen(
                     if (filesViewModel.isAbsoluteSearchPath(searchQuery)) {
                         OmniButton(onClick = { filesViewModel.openSearchPath(searchQuery) }, variant = OmniButtonVariant.Ghost) { Text("Go") }
                     } else if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { filesViewModel.performSearch("") }) {
+                        OmniIconButton(onClick = { filesViewModel.performSearch("") }) {
                             Icon(Icons.Default.Close, contentDescription = "Clear search")
                         }
                     }
@@ -421,7 +427,7 @@ fun FilesScreen(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = { selectedPaths = emptySet(); showBulkActions = false }) {
+                        OmniIconButton(onClick = { selectedPaths = emptySet(); showBulkActions = false }) {
                             Icon(Icons.Default.Close, contentDescription = "Exit selection")
                         }
                         Text("${bulkEntries.size} selected", modifier = Modifier.weight(1f))
@@ -690,7 +696,7 @@ fun FilesScreen(
 
             // --- Bookmarks Management List (Toggleable) - Moved to bottom ---
             if (showBookmarksList && bookmarks.isNotEmpty()) {
-                Card(
+                OmniPanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(8.dp),
@@ -699,7 +705,7 @@ fun FilesScreen(
                     Column(modifier = Modifier.padding(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                             Text("Manage Bookmarks", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                            IconButton(onClick = { showBookmarksList = false }, modifier = Modifier.size(24.dp)) {
+                            OmniIconButton(onClick = { showBookmarksList = false }, modifier = Modifier.size(24.dp)) {
                                 Icon(Icons.Default.Close, null)
                             }
                         }
@@ -720,13 +726,13 @@ fun FilesScreen(
                                 Spacer(Modifier.width(8.dp))
                                 Text(bookmark.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 
-                                IconButton(onClick = { filesViewModel.moveBookmarkUp(bookmark) }, modifier = Modifier.size(24.dp)) {
+                                OmniIconButton(onClick = { filesViewModel.moveBookmarkUp(bookmark) }, modifier = Modifier.size(24.dp)) {
                                     Icon(Icons.Default.KeyboardArrowUp, null)
                                 }
-                                IconButton(onClick = { filesViewModel.moveBookmarkDown(bookmark) }, modifier = Modifier.size(24.dp)) {
+                                OmniIconButton(onClick = { filesViewModel.moveBookmarkDown(bookmark) }, modifier = Modifier.size(24.dp)) {
                                     Icon(Icons.Default.KeyboardArrowDown, null)
                                 }
-                                IconButton(onClick = { filesViewModel.removeBookmark(bookmark) }, modifier = Modifier.size(24.dp)) {
+                                OmniIconButton(onClick = { filesViewModel.removeBookmark(bookmark) }, modifier = Modifier.size(24.dp)) {
                                     Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error)
                                 }
                             }
@@ -736,7 +742,7 @@ fun FilesScreen(
             }
 
             if (showCachesList) {
-                Card(
+                OmniPanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(8.dp),
@@ -748,7 +754,7 @@ fun FilesScreen(
                             OmniButton(onClick = { filesViewModel.clearAllCaches() }, variant = OmniButtonVariant.Ghost) {
                                 Text("Clear All", color = MaterialTheme.colorScheme.error)
                             }
-                            IconButton(onClick = { showCachesList = false }, modifier = Modifier.size(24.dp)) {
+                            OmniIconButton(onClick = { showCachesList = false }, modifier = Modifier.size(24.dp)) {
                                 Icon(Icons.Default.Close, null)
                             }
                         }
@@ -768,7 +774,7 @@ fun FilesScreen(
                                     Spacer(Modifier.width(8.dp))
                                     Text(path, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     
-                                    IconButton(onClick = { filesViewModel.uncachePath(path) }, modifier = Modifier.size(24.dp)) {
+                                    OmniIconButton(onClick = { filesViewModel.uncachePath(path) }, modifier = Modifier.size(24.dp)) {
                                         Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error)
                                     }
                                 }
@@ -785,7 +791,7 @@ fun FilesScreen(
             onDismissRequest = { showCreateFileDialog = false },
             title = { Text("Create New File") },
             text = {
-                OutlinedTextField(
+                OmniFormField(
                     value = newFileName,
                     onValueChange = { newFileName = it },
                     label = { Text("Filename (e.g. note.txt)") },
@@ -828,7 +834,7 @@ fun FilesScreen(
                         Text("Name: Add...", style = MaterialTheme.typography.bodySmall)
                         Spacer(modifier = Modifier.height(8.dp))
                     }
-                    OutlinedTextField(
+                    OmniFormField(
                         value = passwordInput,
                         onValueChange = { passwordInput = it },
                         label = { Text("Password") },
@@ -1042,15 +1048,15 @@ fun FilesScreen(
                             val lines = commitDiff!!.split("\n")
                             items(lines) { line ->
                                 val color = when {
-                                    line.startsWith("+") && !line.startsWith("+++") -> Color(0xFFE6FFEC) // Light green
-                                    line.startsWith("-") && !line.startsWith("---") -> Color(0xFFFFEBEE) // Light red
-                                    line.startsWith("@@") -> Color(0xFFF1F8FF) // Light blue
+                                    line.startsWith("+") && !line.startsWith("+++") -> OmniColors.Ok.copy(alpha = .12f)
+                                    line.startsWith("-") && !line.startsWith("---") -> OmniColors.Bad.copy(alpha = .12f)
+                                    line.startsWith("@@") -> OmniColors.Info.copy(alpha = .12f)
                                     else -> Color.Transparent
                                 }
                                 val textColor = when {
-                                    line.startsWith("+") && !line.startsWith("+++") -> Color(0xFF22863A)
-                                    line.startsWith("-") && !line.startsWith("---") -> Color(0xFFCB2431)
-                                    line.startsWith("@@") -> Color(0xFF0366D6)
+                                    line.startsWith("+") && !line.startsWith("+++") -> OmniColors.Ok
+                                    line.startsWith("-") && !line.startsWith("---") -> OmniColors.Bad
+                                    line.startsWith("@@") -> OmniColors.Info
                                     else -> MaterialTheme.colorScheme.onSurface
                                 }
                                 
@@ -1205,7 +1211,7 @@ fun FileSystemEntryItem(
                 }
             }
             
-            if (!isSelectionMode) IconButton(onClick = { onBookmarkToggle(entry) }) {
+            if (!isSelectionMode) OmniIconButton(onClick = { onBookmarkToggle(entry) }) {
                 Icon(
                     imageVector = if (isBookmarked) Icons.Default.Star else Icons.Default.StarBorder,
                     contentDescription = "Bookmark",

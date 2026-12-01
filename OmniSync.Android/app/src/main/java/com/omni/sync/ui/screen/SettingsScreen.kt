@@ -1,5 +1,9 @@
 package com.omni.sync.ui.screen
 
+import com.omni.sync.ui.components.OmniFormField
+import com.omni.sync.ui.components.OmniPanel
+import omni.ui.OmniIconButton
+
 import omni.ui.OmniSwitch
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -125,7 +129,7 @@ fun SettingsScreen(
             TopAppBar(
                 title = { Text("Settings") },
                 navigationIcon = {
-                    IconButton(onClick = { mainViewModel.goBack() }) {
+                    OmniIconButton(onClick = { mainViewModel.goBack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 }
@@ -139,7 +143,7 @@ fun SettingsScreen(
                 .padding(16.dp)
                 .verticalScroll(rememberScrollState())
         ) {
-            Card(
+            OmniPanel(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.3f))
             ) {
@@ -204,7 +208,7 @@ fun SettingsScreen(
             Text("Global Settings", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             
             var maxCacheSize by remember { mutableStateOf(appConfig.maxCacheFileSize / (1024 * 1024)) }
-            OutlinedTextField(
+            OmniFormField(
                 value = maxCacheSize.toString(),
                 onValueChange = { 
                     val newValue = it.toLongOrNull() ?: 0
@@ -220,7 +224,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             var maxAiHistory by remember { mutableIntStateOf(appConfig.maxAiHistory) }
-            OutlinedTextField(
+            OmniFormField(
                 value = maxAiHistory.toString(),
                 onValueChange = { 
                     val newValue = it.toIntOrNull() ?: 0
@@ -256,7 +260,7 @@ fun SettingsScreen(
             }
             Spacer(modifier = Modifier.height(8.dp))
             
-            OutlinedTextField(
+            OmniFormField(
                 value = hubUrl,
                 onValueChange = { hubUrl = it },
                 label = { Text("Hub URL (Local)") },
@@ -265,7 +269,7 @@ fun SettingsScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
 
-            OutlinedTextField(
+            OmniFormField(
                 value = wanIp,
                 onValueChange = { wanIp = it },
                 label = { Text("WAN IP, IP:port, or full URL") },
@@ -279,7 +283,7 @@ fun SettingsScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
             
-            OutlinedTextField(
+            OmniFormField(
                 value = apiKey,
                 onValueChange = { apiKey = it },
                 label = { Text("API Key") },
@@ -460,7 +464,7 @@ fun SettingsScreen(
             Text("Cortex Web", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             Spacer(modifier = Modifier.height(8.dp))
 
-            OutlinedTextField(
+            OmniFormField(
                 value = cortexWakeTime,
                 onValueChange = { cortexWakeTime = it },
                 label = { Text("Wake Time (HH:mm)") },
@@ -527,7 +531,7 @@ fun SettingsScreen(
                 cleanupPatternsStr = appConfig.browserCleanupPatterns.joinToString("\n")
             }
 
-            OutlinedTextField(
+            OmniFormField(
                 value = cleanupPatternsStr,
                 onValueChange = { 
                     cleanupPatternsStr = it
@@ -552,7 +556,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             var maxCacheSizeMb by remember { mutableStateOf((appConfig.maxCacheFileSize / (1024 * 1024)).toString()) }
-            OutlinedTextField(
+            OmniFormField(
                 value = maxCacheSizeMb,
                 onValueChange = { 
                     maxCacheSizeMb = it
@@ -570,7 +574,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             var exclusionPatternsStr by remember { mutableStateOf(appConfig.cacheExclusionPatterns.joinToString("\n")) }
-            OutlinedTextField(
+            OmniFormField(
                 value = exclusionPatternsStr,
                 onValueChange = { 
                     exclusionPatternsStr = it
@@ -585,7 +589,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             var wolMac by remember { mutableStateOf(appConfig.wakeOnLanMac) }
-            OutlinedTextField(
+            OmniFormField(
                 value = wolMac,
                 onValueChange = { 
                     wolMac = it
@@ -600,7 +604,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             var subnetIp by remember { mutableStateOf(appConfig.subnetBroadcastIp) }
-            OutlinedTextField(
+            OmniFormField(
                 value = subnetIp,
                 onValueChange = { 
                     subnetIp = it
@@ -798,7 +802,7 @@ fun SettingsScreen(
                     text = {
                         Column {
                             if (isPasswordSet) {
-                                OutlinedTextField(
+                                OmniFormField(
                                     value = oldPassword,
                                     onValueChange = { oldPassword = it },
                                     label = { Text("Current Password") },
@@ -807,7 +811,7 @@ fun SettingsScreen(
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                             }
-                            OutlinedTextField(
+                            OmniFormField(
                                 value = newPassword,
                                 onValueChange = { newPassword = it },
                                 label = { Text("New Password") },
@@ -869,7 +873,7 @@ fun SettingsScreen(
             ) {
                 Text("Notification Actions (${notificationActions.size}/6)", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                 Box {
-                    IconButton(onClick = { showAddMenu = true }, enabled = notificationActions.size < 6) {
+                    OmniIconButton(onClick = { showAddMenu = true }, enabled = notificationActions.size < 6) {
                         Icon(Icons.Default.Add, "Add Action")
                     }
                     DropdownMenu(expanded = showAddMenu, onDismissRequest = { showAddMenu = false }) {
@@ -931,7 +935,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             notificationActions.forEachIndexed { index, action ->
-                Card(
+                OmniPanel(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                 ) {
@@ -943,7 +947,7 @@ fun SettingsScreen(
                             Text(action.label, fontWeight = FontWeight.Bold)
                             Text(if (action.isWol) "WOL: ${action.macAddress}" else "CMD: ${action.command.takeLast(30)}", fontSize = 10.sp, color = Color.Gray)
                         }
-                        IconButton(onClick = {
+                        OmniIconButton(onClick = {
                             val newActions = notificationActions.toMutableList()
                             newActions.removeAt(index)
                             saveActions(newActions)
@@ -969,7 +973,7 @@ fun SettingsScreen(
             onDismissRequest = { showPathPrompt = false; pathInput = "" },
             title = { Text("Enter folder/file path") },
             text = {
-                OutlinedTextField(
+                OmniFormField(
                     value = pathInput,
                     onValueChange = { pathInput = it },
                     label = { Text("e.g. D:\\\\Videos") },

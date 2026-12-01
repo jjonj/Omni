@@ -1,5 +1,7 @@
 package com.omni.sync.ui.screen
 
+import omni.ui.OmniIconButton
+
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.pm.ActivityInfo
@@ -164,12 +166,12 @@ fun EpubViewerScreen(
                 TopAppBar(
                     title = { Text(bookName) },
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
+                        OmniIconButton(onClick = onBack) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
                     },
                     actions = {
-                        IconButton(onClick = { isSettingsVisible.value = !isSettingsVisible.value }) {
+                        OmniIconButton(onClick = { isSettingsVisible.value = !isSettingsVisible.value }) {
                             Icon(Icons.Default.Settings, contentDescription = "Settings")
                         }
                     }
@@ -183,10 +185,10 @@ fun EpubViewerScreen(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = { webViewRef.value?.evaluateJavascript("window.prevPage()", null) }) {
+                        OmniIconButton(onClick = { webViewRef.value?.evaluateJavascript("window.prevPage()", null) }) {
                             Icon(Icons.Default.ChevronLeft, "Prev")
                         }
-                        IconButton(onClick = { webViewRef.value?.evaluateJavascript("window.nextPage()", null) }) {
+                        OmniIconButton(onClick = { webViewRef.value?.evaluateJavascript("window.nextPage()", null) }) {
                             Icon(Icons.Default.ChevronRight, "Next")
                         }
                         

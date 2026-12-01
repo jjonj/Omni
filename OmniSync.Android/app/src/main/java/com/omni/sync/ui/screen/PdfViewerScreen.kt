@@ -1,5 +1,7 @@
 package com.omni.sync.ui.screen
 
+import omni.ui.OmniIconButton
+
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
@@ -189,12 +191,12 @@ fun PdfViewerScreen(
                 TopAppBar(
                     title = { Text(bookName, maxLines = 1) },
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
+                        OmniIconButton(onClick = onBack) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
                     },
                     actions = {
-                        IconButton(onClick = { isSettingsVisible.value = !isSettingsVisible.value }) {
+                        OmniIconButton(onClick = { isSettingsVisible.value = !isSettingsVisible.value }) {
                             Icon(Icons.Default.Settings, contentDescription = "Settings")
                         }
                     }
@@ -211,11 +213,11 @@ fun PdfViewerScreen(
                     ) {
                         Text("Page ${pagerState.currentPage + 1} of $pageCount")
                         Row {
-                            IconButton(
+                            OmniIconButton(
                                 onClick = { scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) } },
                                 enabled = pagerState.currentPage > 0
                             ) { Icon(Icons.Default.ChevronLeft, null) }
-                            IconButton(
+                            OmniIconButton(
                                 onClick = { scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) } },
                                 enabled = pagerState.currentPage < pageCount - 1
                             ) { Icon(Icons.Default.ChevronRight, null) }

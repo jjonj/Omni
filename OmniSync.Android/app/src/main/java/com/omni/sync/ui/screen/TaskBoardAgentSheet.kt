@@ -1,5 +1,7 @@
 package com.omni.sync.ui.screen
 
+import com.omni.sync.ui.components.OmniFormField
+
 import android.content.Context
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -182,9 +184,9 @@ internal fun TaskBoardAgentSheet(
                         (if (field("paused") == "true") " · paused" else " · next " +
                             (field("nextDueAt") ?: field("beginAt") ?: "idle")))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(duration, { duration = it.filter(Char::isDigit).take(5) },
+                    OmniFormField(duration, { duration = it.filter(Char::isDigit).take(5) },
                         Modifier.weight(1f), label = { Text("Duration min, blank=∞") }, singleLine = true)
-                    OutlinedTextField(interval, { interval = it.filter(Char::isDigit).take(4) },
+                    OmniFormField(interval, { interval = it.filter(Char::isDigit).take(4) },
                         Modifier.weight(1f), label = { Text("Interval min") }, singleLine = true)
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()),
@@ -208,9 +210,9 @@ internal fun TaskBoardAgentSheet(
                     }) { Text("Toggle startup") }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(beginMinutes, { beginMinutes = it.filter(Char::isDigit).take(6) },
+                    OmniFormField(beginMinutes, { beginMinutes = it.filter(Char::isDigit).take(6) },
                         Modifier.weight(1f), label = { Text("Start in min") }, singleLine = true)
-                    OutlinedTextField(beginPrompt, { beginPrompt = it.take(8_000) },
+                    OmniFormField(beginPrompt, { beginPrompt = it.take(8_000) },
                         Modifier.weight(2f), label = { Text("Prompt") }, maxLines = 2)
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()),
@@ -226,14 +228,14 @@ internal fun TaskBoardAgentSheet(
                         onClick = { control("caffy_cancel_begin") }) { Text("Cancel begin") }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(rebootTime, { rebootTime = it.filter(Char::isDigit).take(6) },
+                    OmniFormField(rebootTime, { rebootTime = it.filter(Char::isDigit).take(6) },
                         Modifier.weight(1f), label = { Text("Reboot min") }, singleLine = true)
                     OmniButton(enabled = !busy, onClick = {
                         val n = positive(rebootTime,1,525_600)
                         if(n == null) error = "Reboot minutes invalid."
                         else control("caffy_reboot", mapOf("value" to n))
                     }) { Text("Set") }
-                    OutlinedTextField(rebootRuns, { rebootRuns = it.filter(Char::isDigit).take(5) },
+                    OmniFormField(rebootRuns, { rebootRuns = it.filter(Char::isDigit).take(5) },
                         Modifier.weight(1f), label = { Text("Runs") }, singleLine = true)
                     OmniButton(enabled = !busy, onClick = {
                         val n = positive(rebootRuns,1,10_000)
@@ -268,7 +270,7 @@ internal fun TaskBoardAgentSheet(
                 HorizontalDivider()
                 Text("New Prepfile for " + task.id, style = MaterialTheme.typography.titleMedium)
                 Text("Uses T3's existing prepfile service. Does not start a new agent or duplicate the task.")
-                OutlinedTextField(prepFocus, { prepFocus = it.take(6_000) },
+                OmniFormField(prepFocus, { prepFocus = it.take(6_000) },
                     Modifier.fillMaxWidth(), minLines = 2, maxLines = 4,
                     label = { Text("Research focus") })
                 Row(Modifier.horizontalScroll(rememberScrollState()),

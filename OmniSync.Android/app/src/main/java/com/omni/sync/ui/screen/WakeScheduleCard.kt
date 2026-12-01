@@ -1,5 +1,7 @@
 package com.omni.sync.ui.screen
 
+import com.omni.sync.ui.components.OmniPanel
+
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.widget.Toast
@@ -100,7 +102,7 @@ fun WakeScheduleCard(mainViewModel: MainViewModel, signalRClient: SignalRClient)
         }
     }
 
-    Card(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+    OmniPanel(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text("Wake PC", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text("Send now, or arm a phone alarm for when the PC is off.",

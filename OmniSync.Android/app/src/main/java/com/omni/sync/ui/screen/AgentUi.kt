@@ -64,21 +64,8 @@ private val DarkAgentPalette = AgentPalette(
     grey = OmniColors.Faint
 )
 
-private val LightAgentPalette = AgentPalette(
-    surface = Color(0xFFFFFFFF), surfaceAlt = Color(0xFFF6F6F7), raised = Color(0xFFEDEDF0), line = Color(0xFFE0E0E4), lineStrong = Color(0xFFC5C5CB),
-    text = Color(0xFF151517), muted = Color(0xFF5F5F66), faint = Color(0xFF8A8A91),
-    red = Color(0xFFB3261E), redBg = Color(0xFFFCEDEC), redLine = Color(0xFFF0C2BF),
-    green = Color(0xFF1E7A47), greenBg = Color(0xFFE8F5EC), greenLine = Color(0xFFB9DDC6),
-    yellow = Color(0xFF8A6A00), yellowBg = Color(0xFFFFF6DB), yellowLine = Color(0xFFEAD9A0),
-    blue = Color(0xFF2F5FA8), blueBg = Color(0xFFEAF1FC), blueLine = Color(0xFFC0D3F0),
-    grey = Color(0xFF9A9AA0)
-)
-
 @Composable
-fun agentPalette(): AgentPalette {
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    return if (dark) DarkAgentPalette else LightAgentPalette
-}
+fun agentPalette(): AgentPalette = DarkAgentPalette
 
 // ---------- time ----------
 

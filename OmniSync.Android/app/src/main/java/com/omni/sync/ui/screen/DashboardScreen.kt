@@ -1,5 +1,7 @@
 package com.omni.sync.ui.screen
 
+import omni.ui.OmniIconButton
+
 import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
@@ -203,7 +205,7 @@ private fun DashboardTopBar(onSettings: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text("OmniSync", style = MaterialTheme.typography.titleLarge, color = OmniColors.Text, modifier = Modifier.weight(1f))
-        IconButton(onClick = onSettings) {
+        OmniIconButton(onClick = onSettings) {
             Icon(Icons.Default.Settings, contentDescription = "Settings", tint = OmniColors.Muted)
         }
     }
@@ -411,7 +413,7 @@ private fun LogHeader(showingHub: Boolean, onShowApp: () -> Unit, onShowHub: () 
     Row(Modifier.fillMaxWidth().padding(top = OmniSpace.S2), verticalAlignment = Alignment.CenterVertically) {
         SectionLabel("Log", Modifier.weight(1f))
         Segmented(listOf("App", "Hub"), if (showingHub) 1 else 0) { if (it == 0) onShowApp() else onShowHub() }
-        IconButton(onClick = onCopy) {
+        OmniIconButton(onClick = onCopy) {
             Icon(Icons.Default.ContentCopy, contentDescription = "Copy log", tint = OmniColors.Muted, modifier = Modifier.size(18.dp))
         }
         if (!showingHub) {

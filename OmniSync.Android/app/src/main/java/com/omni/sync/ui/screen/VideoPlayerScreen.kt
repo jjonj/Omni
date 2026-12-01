@@ -1,5 +1,7 @@
 package com.omni.sync.ui.screen
 
+import omni.ui.OmniIconButton
+
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.net.Uri
@@ -18,7 +20,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -309,7 +310,7 @@ fun VideoPlayerScreen(
 
         // Back Button Overlay
         if (isControllerVisible || !isLandscape) {
-            IconButton(
+            OmniIconButton(
                 onClick = onBack,
                 modifier = Modifier
                     .align(Alignment.TopStart)

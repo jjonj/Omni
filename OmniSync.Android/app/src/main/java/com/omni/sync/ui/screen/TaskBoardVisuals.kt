@@ -1,5 +1,7 @@
 package com.omni.sync.ui.screen
 
+import omni.ui.OmniTheme
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.PaddingValues
@@ -85,7 +87,7 @@ private val taskBoardColorScheme = OmniColorScheme
 
 @Composable
 internal fun TaskBoardTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = taskBoardColorScheme, content = content)
+    OmniTheme(colorScheme = taskBoardColorScheme, content = content)
 }
 
 @Composable

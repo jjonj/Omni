@@ -1,5 +1,9 @@
 package com.omni.sync.ui.screen
 
+import com.omni.sync.ui.components.OmniFormField
+import com.omni.sync.ui.components.OmniPanel
+import omni.ui.OmniIconButton
+
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -43,7 +47,7 @@ fun DownloadedVideosScreen(
             TopAppBar(
                 title = { Text("Downloaded Videos") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    OmniIconButton(onClick = onBack) {
                         Icon(Icons.Filled.ArrowBack, "Back")
                     }
                 }
@@ -69,7 +73,7 @@ fun DownloadedVideosScreen(
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     items(downloadedVideos) { video ->
-                        Card(
+                        OmniPanel(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 4.dp)
@@ -87,7 +91,6 @@ fun DownloadedVideosScreen(
                                         showDeleteDialog = true
                                     }
                                 ),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -129,7 +132,7 @@ fun DownloadedVideosScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                IconButton(
+                                OmniIconButton(
                                     onClick = {
                                         selectedVideo = video
                                         showDeleteDialog = true
@@ -157,7 +160,7 @@ fun DownloadedVideosScreen(
             onDismissRequest = { showPasswordDialog = false },
             title = { Text("Enter Password") },
             text = {
-                OutlinedTextField(
+                OmniFormField(
                     value = password,
                     onValueChange = { password = it },
                     label = { Text("Password") },

@@ -1,5 +1,8 @@
 package com.omni.sync.ui.screen
 
+import com.omni.sync.ui.components.OmniFormField
+import omni.ui.OmniIconButton
+
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -811,7 +814,7 @@ private fun AlarmTopBar(onBack: () -> Unit, onHistory: () -> Unit) {
         Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = OmniSpace.S1),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = OmniColors.Text) }
+        OmniIconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = OmniColors.Text) }
         Text("Alarms", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
         OmniButton(onClick = onHistory, variant = OmniButtonVariant.Ghost) { Text("History") }
     }
@@ -941,7 +944,7 @@ fun AlarmCard(
                 Text("Alarm $alarmNumber", style = MaterialTheme.typography.titleMedium)
                 Text(summary, style = MaterialTheme.typography.bodySmall, color = if (alarm.enabled) OmniColors.Muted else OmniColors.Faint)
             }
-            IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, "Delete alarm", tint = OmniColors.Faint) }
+            OmniIconButton(onClick = onDelete) { Icon(Icons.Default.Delete, "Delete alarm", tint = OmniColors.Faint) }
             OmniIconSwitch(alarm.enabled, { onAlarmChange(alarm.copy(enabled = it)) }, Icons.Default.Alarm, "Alarm $alarmNumber on")
         }
 
@@ -1022,7 +1025,7 @@ fun AlarmCard(
                     onClick = onShowDatePicker,
                     trailing = if (alarm.scheduledDate != null) {
                         {
-                            IconButton(onClick = { onAlarmChange(alarm.copy(scheduledDate = null)) }, modifier = Modifier.size(36.dp)) {
+                            OmniIconButton(onClick = { onAlarmChange(alarm.copy(scheduledDate = null)) }, modifier = Modifier.size(36.dp)) {
                                 Icon(Icons.Default.Close, "Clear date", modifier = Modifier.size(16.dp), tint = OmniColors.Muted)
                             }
                         }
@@ -1277,7 +1280,7 @@ private fun AutomationActionPicker(
                 if (dismissDelaySeconds != null) {
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = OmniColors.Border)
                     SectionLabel("Delay after dismissal")
-                    OutlinedTextField(
+                    OmniFormField(
                         value = delayAmount,
                         onValueChange = { value ->
                             if (value.all(Char::isDigit)) delayAmount = value
@@ -1398,7 +1401,7 @@ private fun OmniReminderRow(
 
             if (!isDue) {
                 Box {
-                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(40.dp)) {
+                    OmniIconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(40.dp)) {
                         Icon(Icons.Default.MoreVert, contentDescription = "Reminder options", tint = OmniColors.Muted)
                     }
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {

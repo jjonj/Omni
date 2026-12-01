@@ -1,5 +1,8 @@
 package com.omni.sync.ui.screen
 
+import com.omni.sync.ui.components.OmniFormField
+import omni.ui.OmniIconButton
+
 import omni.ui.OmniSwitch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -244,15 +247,15 @@ private fun activityMillis(iso: String?): Long =
 
 /** Personal colors and exhausted conversations are T3-owned, not guessed on-device. */
 private fun AgentSessionUi.highlightColor(): Color? {
-    if (conversationFull) return Color(0xFF8B5CF6) // Terminal: purple even if personally highlighted.
+    if (conversationFull) return OmniColors.Categories[4] // Terminal: purple even if personally highlighted.
     return when (borderColor) {
-        "red" -> Color(0xFFF87171)
-        "orange" -> Color(0xFFFB923C)
-        "yellow" -> Color(0xFFFACC15)
-        "green" -> Color(0xFF34D399)
-        "blue" -> Color(0xFF38BDF8)
-        "purple" -> Color(0xFFA78BFA)
-        "pink" -> Color(0xFFF472B6)
+        "red" -> OmniColors.Bad
+        "orange" -> OmniColors.AccentText
+        "yellow" -> OmniColors.Warn
+        "green" -> OmniColors.Ok
+        "blue" -> OmniColors.Info
+        "purple" -> OmniColors.Categories[4]
+        "pink" -> OmniColors.Categories[6]
         else -> null
     }
 }
@@ -306,7 +309,7 @@ private fun AgentSessionUi.dotColor(p: AiPalette, readyAttention: Boolean = fals
 }
 @Composable private fun ActionIcon(icon: ImageVector, desc: String, p: AiPalette,
     enabled: Boolean = true, action: () -> Unit) {
-    IconButton(onClick = action, enabled = enabled, modifier = Modifier.size(44.dp)) {
+    OmniIconButton(onClick = action, enabled = enabled, modifier = Modifier.size(44.dp)) {
         Icon(icon, contentDescription = desc, tint = if (enabled) p.text else p.muted)
     }
 }
@@ -1454,7 +1457,7 @@ fun OmniAiModesScreen(
         tertiary = p.accent, background = p.bg, onBackground = p.text,
         surface = p.surface, onSurface = p.text,
         surfaceVariant = p.raised, onSurfaceVariant = p.muted,
-        outline = p.border, surfaceTint = p.accent
+        outline = p.border, surfaceTint = Color.Transparent
     )) {
     // Share the existing prepfile workflow with the New (+) sheet; no second modal.
     val prepfileForm: @Composable () -> Unit = {
@@ -1512,7 +1515,7 @@ fun OmniAiModesScreen(
                         }
                     }
                 } else {
-                OutlinedTextField(prepfileRequest, { prepfileRequest = it.take(30_000) },
+                OmniFormField(prepfileRequest, { prepfileRequest = it.take(30_000) },
                     Modifier.fillMaxWidth(), minLines = 3, maxLines = 8,
                     enabled = !prepfileRequestSent,
                     label = { Text("Task / request") },
@@ -1776,7 +1779,7 @@ fun OmniAiModesScreen(
                                     }
                                 }
                                 if (attentionCustomFor == request.id) {
-                                    OutlinedTextField(attentionCustomMinutes,
+                                    OmniFormField(attentionCustomMinutes,
                                         { attentionCustomMinutes = it.filter(Char::isDigit).take(5) },
                                         modifier = Modifier.fillMaxWidth(), singleLine = true,
                                         label = { Text("Minutes (1–10080)") })
@@ -2010,7 +2013,7 @@ fun OmniAiModesScreen(
             // Single compact toolbar; no stacked control bars or vertically wrapped title.
             Row(Modifier.fillMaxWidth().background(p.surface).height(52.dp)
                 .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (!listMode) IconButton(onClick = { listMode = true },
+                if (!listMode) OmniIconButton(onClick = { listMode = true },
                     modifier = Modifier.size(36.dp)) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, "All conversations", tint = p.text)
                 } else Box(Modifier.size(30.dp).background(p.accentBg, RoundedCornerShape(10.dp)),
@@ -2074,18 +2077,18 @@ fun OmniAiModesScreen(
                                     stateDescription = if (effectiveBusySlots > 0) "On, $effectiveBusySlots slots" else "Off"
                                 })
                     }
-                    IconButton(onClick = {
+                    OmniIconButton(onClick = {
                         if (!online) signalRClient.startConnection() else scope.launch { client.refresh() }
                     }, modifier = Modifier.size(34.dp)) {
                         Icon(Icons.Default.Refresh, "Refresh", tint = p.text, modifier = Modifier.size(22.dp))
                     }
-                    IconButton(onClick = { openCreate() }, modifier = Modifier.size(34.dp)) {
+                    OmniIconButton(onClick = { openCreate() }, modifier = Modifier.size(34.dp)) {
                         Icon(Icons.Default.Add, "New session", tint = p.text, modifier = Modifier.size(23.dp))
                     }
                 }
                 Box {
                     var menu by remember { mutableStateOf(false) }
-                    IconButton(onClick = {
+                    OmniIconButton(onClick = {
                         if (!listMode && selected != null) rowOptions = selected
                         else menu = true
                     }, modifier = Modifier.size(36.dp)) {
@@ -2292,13 +2295,13 @@ fun OmniAiModesScreen(
                                     DropdownMenuItem(text = {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Dot(when (color) {
-                                                "red" -> Color(0xFFF87171)
-                                                "orange" -> Color(0xFFFB923C)
-                                                "yellow" -> Color(0xFFFACC15)
-                                                "green" -> Color(0xFF34D399)
-                                                "blue" -> Color(0xFF38BDF8)
-                                                "purple" -> Color(0xFFA78BFA)
-                                                else -> Color(0xFFF472B6)
+                                                "red" -> OmniColors.Bad
+                                                "orange" -> OmniColors.AccentText
+                                                "yellow" -> OmniColors.Warn
+                                                "green" -> OmniColors.Ok
+                                                "blue" -> OmniColors.Info
+                                                "purple" -> OmniColors.Categories[4]
+                                                else -> OmniColors.Categories[6]
                                             })
                                             Spacer(Modifier.width(7.dp))
                                             Text((if (color in selectedHighlightColors) "✓ " else "") +
@@ -2322,7 +2325,7 @@ fun OmniAiModesScreen(
                             }
                         }
                     }
-                    IconButton(onClick = { searchExpanded = !searchExpanded },
+                    OmniIconButton(onClick = { searchExpanded = !searchExpanded },
                         modifier = Modifier.size(36.dp)) {
                         Icon(if (searchExpanded) Icons.Default.Close else Icons.Default.Search,
                             if (searchExpanded) "Close search" else "Search conversations",
@@ -2330,12 +2333,12 @@ fun OmniAiModesScreen(
                     }
                 }
                 if (searchExpanded || sessionSearch.isNotEmpty()) {
-                    OutlinedTextField(sessionSearch, { sessionSearch = it },
+                    OmniFormField(sessionSearch, { sessionSearch = it },
                         Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                         singleLine = true, placeholder = { Text("Search conversations") },
                         leadingIcon = { Icon(Icons.Default.Search, null) },
                         trailingIcon = if (sessionSearch.isNotEmpty()) {{
-                            IconButton(onClick = { sessionSearch = "" }) {
+                            OmniIconButton(onClick = { sessionSearch = "" }) {
                                 Icon(Icons.Default.Close, "Clear search")
                             }
                         }} else null,
@@ -2378,7 +2381,7 @@ fun OmniAiModesScreen(
                             Text(preview.status, color = p.muted, fontSize = 11.sp,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
-                        IconButton(onClick = {
+                        OmniIconButton(onClick = {
                             saveCreatePreviews(creationPreviews.filterNot { it.requestId == preview.requestId })
                         }, modifier = Modifier.size(32.dp)) {
                             Icon(Icons.Default.Close, "Dismiss local creation status", tint = p.muted,
@@ -2442,7 +2445,7 @@ fun OmniAiModesScreen(
                                         fontWeight = if (session.unread == true) FontWeight.Bold else FontWeight.Medium,
                                         fontSize = 14.sp)
                                     if (session.conversationFull) {
-                                        Text("FULL", color = Color(0xFFA78BFA), fontSize = 10.sp,
+                                        Text("FULL", color = OmniColors.Categories[4], fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 5.dp))
                                     } else if (session.isUsageLimited()) {
                                         Text("LIMIT", color = p.amber, fontSize = 10.sp,
@@ -2483,7 +2486,7 @@ fun OmniAiModesScreen(
                                                 T3SidebarGlyph.Snooze, p.muted, "Snoozed")
                                             if (persistentAttention) T3SidebarStatusGlyph(
                                                 T3SidebarGlyph.PersistentAttention,
-                                                if (attentionReady) Color(0xFFFACC15) else p.muted,
+                                                if (attentionReady) OmniColors.Warn else p.muted,
                                                 if (attentionReady) "Persistent attention ready" else "Persistent attention armed")
                                             if (caffyBadge != null) T3CaffyCompactBadgeView(caffyBadge)
                                         }
@@ -2520,7 +2523,7 @@ fun OmniAiModesScreen(
                                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                                         fontWeight = if (session.unread == true) FontWeight.Bold else FontWeight.Medium,
                                         style = MaterialTheme.typography.bodyLarge)
-                                    if (session.conversationFull) Text("FULL", color = Color(0xFFA78BFA),
+                                    if (session.conversationFull) Text("FULL", color = OmniColors.Categories[4],
                                         fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                     else if (session.verificationPending) Text("VERIFY", color = p.amber,
                                         fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -2557,7 +2560,7 @@ fun OmniAiModesScreen(
                                 }
                             }
                             if (session.unread == true) Dot(p.accent)
-                            IconButton(onClick = { rowOptions = session }, modifier = Modifier.size(34.dp)) {
+                            OmniIconButton(onClick = { rowOptions = session }, modifier = Modifier.size(34.dp)) {
                                 Icon(Icons.Default.MoreVert, "Session actions", tint = p.muted,
                                     modifier = Modifier.size(18.dp))
                             }
@@ -2785,7 +2788,7 @@ fun OmniAiModesScreen(
                             }
                         }
                     }
-                    if (!followingLatest && conversationHistory.isNotEmpty()) IconButton(onClick = {
+                    if (!followingLatest && conversationHistory.isNotEmpty()) OmniIconButton(onClick = {
                         followingLatest = true
                         scope.launch { scroll.animateScrollToItem((scroll.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) }
                     }, modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 10.dp)
@@ -2796,10 +2799,10 @@ fun OmniAiModesScreen(
                 // Composer: one row. Delivery mode lives behind the leading icon instead of chips + hint text.
                 Column(Modifier.fillMaxWidth().background(p.surface)
                     .padding(horizontal = 8.dp, vertical = 6.dp)) {
-                    if (addressMode) OutlinedTextField(address, { address = it.take(320) },
+                    if (addressMode) OmniFormField(address, { address = it.take(320) },
                         Modifier.fillMaxWidth().padding(bottom = 6.dp), singleLine = true,
                         placeholder = { Text("Contact address (name@host)") }, shape = RoundedCornerShape(16.dp),
-                        trailingIcon = { IconButton(onClick = { addressMode = false }) {
+                        trailingIcon = { OmniIconButton(onClick = { addressMode = false }) {
                             Icon(Icons.Default.Close, "Back to session") } },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = p.text, unfocusedTextColor = p.text,
@@ -2807,10 +2810,10 @@ fun OmniAiModesScreen(
                     if (!addressMode && !nativeThread && deliveryMode == "WaitForSlot") Row(
                         Modifier.padding(start = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Wait for slot · max working", color = p.muted, fontSize = 12.sp)
-                        IconButton(onClick = { maxActiveWorkers = (maxActiveWorkers - 1).coerceAtLeast(1) },
+                        OmniIconButton(onClick = { maxActiveWorkers = (maxActiveWorkers - 1).coerceAtLeast(1) },
                             modifier = Modifier.size(32.dp)) { Icon(Icons.Default.Remove, "Fewer", tint = p.text) }
                         Text("$maxActiveWorkers", color = p.text, fontSize = 13.sp)
-                        IconButton(onClick = { maxActiveWorkers = (maxActiveWorkers + 1).coerceAtMost(100) },
+                        OmniIconButton(onClick = { maxActiveWorkers = (maxActiveWorkers + 1).coerceAtMost(100) },
                             modifier = Modifier.size(32.dp)) { Icon(Icons.Default.Add, "More", tint = p.text) }
                     }
                     Row(verticalAlignment = Alignment.Bottom,
@@ -2819,7 +2822,7 @@ fun OmniAiModesScreen(
                             (!online && lastProvider != null)
                         if (!nativeThread || contactAllowed) Box {
                             var modeMenu by remember { mutableStateOf(false) }
-                            IconButton(onClick = { modeMenu = true }, modifier = Modifier.size(44.dp)) {
+                            OmniIconButton(onClick = { modeMenu = true }, modifier = Modifier.size(44.dp)) {
                                 Icon(when {
                                     addressMode -> Icons.Default.AlternateEmail
                                     nativeThread -> Icons.Default.Schedule
@@ -2847,7 +2850,7 @@ fun OmniAiModesScreen(
                                     onClick = { addressMode = !addressMode; modeMenu = false })
                             }
                         } else Spacer(Modifier.width(6.dp))
-                        OutlinedTextField(
+                        OmniFormField(
                             value = if (loadedDraftFor == draftKey) message else "",
                             onValueChange = { text ->
                                 if (loadedDraftFor == draftKey) {
@@ -2871,7 +2874,7 @@ fun OmniAiModesScreen(
                                 focusedBorderColor = p.border, unfocusedBorderColor = Color.Transparent,
                                 focusedTextColor = p.text, unfocusedTextColor = p.text,
                                 focusedPlaceholderColor = p.muted, unfocusedPlaceholderColor = p.muted))
-                        IconButton(onClick = { submit() }, enabled = canSend,
+                        OmniIconButton(onClick = { submit() }, enabled = canSend,
                             modifier = Modifier.padding(bottom = 4.dp).size(46.dp).background(
                                 if (canSend) p.accent else p.raised, CircleShape)) {
                             Icon(Icons.Default.ArrowUpward, contentDescription = "Send message",
@@ -3041,7 +3044,7 @@ fun OmniAiModesScreen(
                         }
                         Row(verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(customSnoozeMinutes,
+                            OmniFormField(customSnoozeMinutes,
                                 { customSnoozeMinutes = it.filter(Char::isDigit).take(6) },
                                 Modifier.weight(1f), singleLine = true, label = { Text("Custom (minutes)") })
                             OmniButton(onClick = {
@@ -3061,7 +3064,7 @@ fun OmniAiModesScreen(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(renameText, { renameText = it.take(180) },
+                        OmniFormField(renameText, { renameText = it.take(180) },
                             Modifier.weight(1f), singleLine = true, label = { Text("Thread title") })
                         OmniButton(onClick = {
                             if (renameText.isBlank()) rowControlError = "Title can't be empty."
@@ -3095,7 +3098,7 @@ fun OmniAiModesScreen(
                         SheetAction("Project settings", p) { projectSettingsOpen = !projectSettingsOpen }
                         if (projectSettingsOpen) {
                             Text(field("projectWorkspace").orEmpty(), color = p.muted, fontSize = 12.sp)
-                            OutlinedTextField(projectTitle, { projectTitle = it.take(180) },
+                            OmniFormField(projectTitle, { projectTitle = it.take(180) },
                                 Modifier.fillMaxWidth(), singleLine = true, label = { Text("Project title") })
                             OmniButton(onClick = {
                                 performRowControl(target, "rename_project", mapOf("value" to projectTitle.trim()))
@@ -3159,11 +3162,11 @@ fun OmniAiModesScreen(
                                         label = { Text(if (mode == "idle") "On idle" else "Interval") })
                                 }
                             }
-                            OutlinedTextField(nativeAutoPrompt, { nativeAutoPrompt = it.take(8000) },
+                            OmniFormField(nativeAutoPrompt, { nativeAutoPrompt = it.take(8000) },
                                 Modifier.fillMaxWidth(), minLines = 2, label = { Text("Repeat prompt (optional)") })
-                            OutlinedTextField(nativeAutoDuration, { nativeAutoDuration = it.filter(Char::isDigit).take(6) },
+                            OmniFormField(nativeAutoDuration, { nativeAutoDuration = it.filter(Char::isDigit).take(6) },
                                 Modifier.fillMaxWidth(), singleLine = true, label = { Text("Duration minutes (blank = unlimited)") })
-                            OutlinedTextField(nativeAutoInterval, { nativeAutoInterval = it.filter(Char::isDigit).take(6) },
+                            OmniFormField(nativeAutoInterval, { nativeAutoInterval = it.filter(Char::isDigit).take(6) },
                                 Modifier.fillMaxWidth(), singleLine = true, label = { Text("Interval minutes") })
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Respect available slots", Modifier.weight(1f), color = p.text)
@@ -3173,7 +3176,7 @@ fun OmniAiModesScreen(
                                 Text("Wake now", Modifier.weight(1f), color = p.text)
                                 OmniSwitch(nativeAutoNow, { nativeAutoNow = it; if (it) nativeAutoDelay = "" })
                             }
-                            if (!nativeAutoNow) OutlinedTextField(nativeAutoDelay,
+                            if (!nativeAutoNow) OmniFormField(nativeAutoDelay,
                                 { nativeAutoDelay = it.filter(Char::isDigit).take(6) },
                                 Modifier.fillMaxWidth(), singleLine = true,
                                 label = { Text("Start in minutes (blank = on idle)") })
@@ -3284,7 +3287,7 @@ fun OmniAiModesScreen(
                                     performRowControl(target, "reboot", mapOf("contextMode" to "fresh"))
                                 }, label = { Text("Fresh start") })
                             }
-                            OutlinedTextField(rebootPrompt, { rebootPrompt = it.take(8_000) },
+                            OmniFormField(rebootPrompt, { rebootPrompt = it.take(8_000) },
                                 Modifier.fillMaxWidth(), minLines = 2, maxLines = 4,
                                 label = { Text("Custom handover instruction (optional, max 8000 chars)") })
                             SheetAction("Reboot with custom handover", p) {
@@ -3343,7 +3346,7 @@ fun OmniAiModesScreen(
                         }
                     }
                     if (remote) {
-                        OutlinedTextField(customSnoozeMinutes,
+                        OmniFormField(customSnoozeMinutes,
                             { customSnoozeMinutes = it.filter(Char::isDigit).take(5) },
                             Modifier.fillMaxWidth(), singleLine = true,
                             label = { Text("Custom snooze (minutes)") })
@@ -3469,9 +3472,9 @@ fun OmniAiModesScreen(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(customInterval, { customInterval = it.filter(Char::isDigit).take(4) },
+                        OmniFormField(customInterval, { customInterval = it.filter(Char::isDigit).take(4) },
                             Modifier.weight(1f), singleLine = true, label = { Text("Interval min") })
-                        OutlinedTextField(customDuration, { customDuration = it.filter(Char::isDigit).take(5) },
+                        OmniFormField(customDuration, { customDuration = it.filter(Char::isDigit).take(5) },
                             Modifier.weight(1f), singleLine = true, label = { Text("Duration min") })
                     }
                     SheetAction("Set custom periodic schedule", p) {
@@ -3497,7 +3500,7 @@ fun OmniAiModesScreen(
                                 performRowControl(target, "caffy_configure", mapOf("respectSlots" to desired))
                             })
                     }
-                    OutlinedTextField(caffyRepeat, { caffyRepeat = it.take(29_800) },
+                    OmniFormField(caffyRepeat, { caffyRepeat = it.take(29_800) },
                         Modifier.fillMaxWidth(), minLines = 2, maxLines = 4,
                         label = { Text("Prompt repeated on every continuation") })
                     SheetAction("Save repeated prompt", p) {
@@ -3505,7 +3508,7 @@ fun OmniAiModesScreen(
                             rowControlError = "Start Caffy before modifying the repeated prompt."
                         else performRowControl(target, "caffy_configure", mapOf("repeatPrompt" to caffyRepeat))
                     }
-                    OutlinedTextField(caffyRebootRuns, {
+                    OmniFormField(caffyRebootRuns, {
                         caffyRebootRuns = it.filter(Char::isDigit).take(5)
                     }, Modifier.fillMaxWidth(), singleLine = true,
                         label = { Text("Auto-reboot after N completed runs") })
@@ -3557,7 +3560,7 @@ fun OmniAiModesScreen(
                     if (activeMode != null) {
                     Text("Auto-reboot after time", color = p.muted,
                         style = MaterialTheme.typography.labelMedium)
-                    OutlinedTextField(caffyRebootMinutes, {
+                    OmniFormField(caffyRebootMinutes, {
                         caffyRebootMinutes = it.filter(Char::isDigit).take(6)
                     }, Modifier.fillMaxWidth(), singleLine = true,
                         label = { Text("Custom reboot interval (minutes)") })
@@ -3639,7 +3642,7 @@ fun OmniAiModesScreen(
                     SheetAction(if (showParentChoices) "Hide parent choices" else "Choose parent…", p) {
                         showParentChoices = !showParentChoices
                     }
-                    if (showParentChoices) OutlinedTextField(parentSearch, { parentSearch = it },
+                    if (showParentChoices) OmniFormField(parentSearch, { parentSearch = it },
                         Modifier.fillMaxWidth(), singleLine = true,
                         label = { Text("Search parent by title or T3 ID") })
                     (if (showParentChoices) others?.filter { item ->
@@ -3691,13 +3694,13 @@ fun OmniAiModesScreen(
                                     label = { Text(role.replaceFirstChar { it.uppercase() }) })
                             }
                         }
-                        OutlinedTextField(editSeat, { editSeat = it.take(160) },
+                        OmniFormField(editSeat, { editSeat = it.take(160) },
                             Modifier.fillMaxWidth(), singleLine = true,
                             label = { Text("Seat ID (optional)") })
-                        OutlinedTextField(editBoard, { editBoard = it.take(200) },
+                        OmniFormField(editBoard, { editBoard = it.take(200) },
                             Modifier.fillMaxWidth(), singleLine = true,
                             label = { Text("TaskBoard board (optional)") })
-                        OutlinedTextField(editTask, { editTask = it.take(120) },
+                        OmniFormField(editTask, { editTask = it.take(120) },
                             Modifier.fillMaxWidth(), singleLine = true,
                             label = { Text("TaskBoard task ID (optional)") })
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3712,7 +3715,7 @@ fun OmniAiModesScreen(
                         }
                     }
                     if (editKind == "project" || editKind == "rename") {
-                        OutlinedTextField(editText, { editText = it.take(180) },
+                        OmniFormField(editText, { editText = it.take(180) },
                             Modifier.fillMaxWidth(), singleLine = true,
                             label = { Text(if (editKind == "project") "Project name" else "Session title") })
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3895,7 +3898,7 @@ fun OmniAiModesScreen(
                         Text("Save observed history", Modifier.weight(1f), color = p.text)
                         OmniSwitch(checked = archiveOn, onCheckedChange = { client.setArchiveEnabled(it) })
                     }
-                    OutlinedTextField(archiveQuery, {
+                    OmniFormField(archiveQuery, {
                         archiveQuery = it.take(100)
                         scope.launch { client.searchArchive(archiveQuery) }
                     }, Modifier.fillMaxWidth(), singleLine = true, enabled = archiveOn,
@@ -3957,7 +3960,7 @@ fun OmniAiModesScreen(
     }
     if (rename && selected != null) AlertDialog(onDismissRequest = { rename = false },
         title = { Text("Rename session") },
-        text = { OutlinedTextField(renameText, { renameText = it.take(256) },
+        text = { OmniFormField(renameText, { renameText = it.take(256) },
             label = { Text("Session title") }, singleLine = true) },
         confirmButton = { OmniButton(onClick = {
             rename = false; operation("Rename", mapOf("title" to renameText))
@@ -4091,7 +4094,7 @@ fun OmniAiModesScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp).padding(bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(firstMessage, { firstMessage = it.take(30_000) },
+            OmniFormField(firstMessage, { firstMessage = it.take(30_000) },
                 Modifier.fillMaxWidth(), minLines = 4, maxLines = 10, enabled = !creationBusy,
                 placeholder = { Text(if (active.id == "t3") "What should it work on? (optional)" else "First instruction") },
                 shape = RoundedCornerShape(16.dp),
@@ -4139,8 +4142,8 @@ fun OmniAiModesScreen(
                             nativeCatalog?.models?.forEach { model ->
                                 DropdownMenuItem(text = { Text(model.provider + " · " + model.label) },
                                     trailingIcon = {
-                                        IconButton(onClick = {
-                                            val catalog = nativeCatalog ?: return@IconButton
+                                        OmniIconButton(onClick = {
+                                            val catalog = nativeCatalog ?: return@OmniIconButton
                                             val on = !model.favorite
                                             nativeCatalog = catalog.copy(models = catalog.models.map {
                                                 if (it.key == model.key) it.copy(favorite = on) else it })
@@ -4193,7 +4196,7 @@ fun OmniAiModesScreen(
                     Text("T3 needs an update before it can create native threads from the phone.",
                         color = p.amber, fontSize = 12.sp)
             } else {
-                OutlinedTextField(workspace, { workspace = it.take(4096) }, Modifier.fillMaxWidth(),
+                OmniFormField(workspace, { workspace = it.take(4096) }, Modifier.fillMaxWidth(),
                     singleLine = true, enabled = !creationBusy, shape = RoundedCornerShape(12.dp),
                     leadingIcon = { Icon(Icons.Default.Folder, null, modifier = Modifier.size(18.dp)) },
                     placeholder = { Text(if (active.id == "t3") "Project (optional)" else "Working folder") })
@@ -4204,10 +4207,10 @@ fun OmniAiModesScreen(
                     FilterChip(selected = createDeliveryMode == "WaitForSlot",
                         onClick = { createDeliveryMode = "WaitForSlot" }, label = { Text("Wait for slot") })
                     if (createDeliveryMode == "WaitForSlot") {
-                        IconButton(onClick = { maxActiveWorkers = (maxActiveWorkers - 1).coerceAtLeast(1) },
+                        OmniIconButton(onClick = { maxActiveWorkers = (maxActiveWorkers - 1).coerceAtLeast(1) },
                             modifier = Modifier.size(32.dp)) { Icon(Icons.Default.Remove, "Fewer slots") }
                         Text("max $maxActiveWorkers", fontSize = 13.sp)
-                        IconButton(onClick = { maxActiveWorkers = (maxActiveWorkers + 1).coerceAtMost(100) },
+                        OmniIconButton(onClick = { maxActiveWorkers = (maxActiveWorkers + 1).coerceAtMost(100) },
                             modifier = Modifier.size(32.dp)) { Icon(Icons.Default.Add, "More slots") }
                     }
                 }
@@ -4227,7 +4230,7 @@ fun OmniAiModesScreen(
         title = { Text("New T3 project") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(addProjectName, { addProjectName = it.take(80) },
+                OmniFormField(addProjectName, { addProjectName = it.take(80) },
                     label = { Text("Project name") }, singleLine = true)
                 Text("Creates a real named project in T3, not a phone-only folder.",
                     style = MaterialTheme.typography.bodySmall, color = p.muted)
@@ -4357,7 +4360,7 @@ private val t3MsgStamp = Regex("""\[T3-MSG:[0-9a-fA-F-]{36}]""")
     onRetry: () -> Unit, onRemove: () -> Unit, onCopy: () -> Unit
 ) {
     val failed = item.failed
-    val red = Color(0xFFE38D8D)
+    val red = OmniColors.Bad
     var menu by remember(item.id) { mutableStateOf(false) }
     // Recompose every few seconds so "stuck" reasons appear without other state changes.
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }

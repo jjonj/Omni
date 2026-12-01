@@ -1,5 +1,8 @@
 package com.omni.sync.ui.screen
 
+import com.omni.sync.ui.components.OmniPanel
+import omni.ui.OmniIconButton
+
 import android.content.Context
 import android.content.ClipboardManager
 import android.util.Log
@@ -240,7 +243,7 @@ fun RemoteControlScreen(
                 modifier = Modifier.fillMaxWidth().padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = { showWakeSchedule = false }) {
+                OmniIconButton(onClick = { showWakeSchedule = false }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to remote control")
                 }
                 Text("Wake PC", style = MaterialTheme.typography.titleLarge)
@@ -453,7 +456,7 @@ fun MacroGridPanel(
                 }
                 
                 item {
-                    OutlinedCard(
+                    OmniPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(90.dp)
@@ -474,7 +477,7 @@ fun MacroGridPanel(
                 modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)),
                 contentAlignment = Alignment.Center
             ) {
-                Card(
+                OmniPanel(
                     modifier = Modifier.width(250.dp),
                     shape = RoundedCornerShape(16.dp)
                 ) {
@@ -507,7 +510,7 @@ fun MacroButton(
     onDrag: (Offset) -> Unit,
     onClick: () -> Unit
 ) {
-    Card(
+    OmniPanel(
         modifier = Modifier
             .fillMaxWidth()
             .height(90.dp)
@@ -974,7 +977,7 @@ fun ButtonPanel(
     Column(modifier = modifier.padding(8.dp)) {
         HiddenKeyboardInput(signalRClient = signalRClient, focusRequester = focusRequester)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = {
+            OmniIconButton(onClick = {
                 signalRClient.sendToggleMute()
                 isMutedState = !isMutedState
             }, modifier = Modifier.size(32.dp)) {

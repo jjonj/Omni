@@ -1,5 +1,11 @@
 package com.omni.sync.ui.screen
 
+import omni.ui.OmniColors
+
+import com.omni.sync.ui.components.OmniFormField
+import com.omni.sync.ui.components.OmniPanel
+import omni.ui.OmniIconButton
+
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -116,7 +122,7 @@ fun ProcessScreen(
             else "Commands run on this Android phone. Agent commands appear here live.",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        OutlinedTextField(
+        OmniFormField(
             value = commandInput,
             onValueChange = { commandInput = it },
             label = { Text(if (target == "Remote") "PC commands (split by ';' or 'ø')" else "Phone command, e.g. help or volume show") },
@@ -162,16 +168,16 @@ fun ProcessScreen(
             }
         }
 
-        Card(
+        OmniPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(if (target == "Local") 250.dp else 120.dp)
                 .padding(vertical = 8.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1E1E))
+            colors = CardDefaults.cardColors(containerColor = OmniColors.Surface)
         ) {
             Text(
                 text = outputText, // Bind this to MainViewModel commandOutput
-                color = Color(0xFF00FF00),
+                color = OmniColors.Ok,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 12.sp,
                 modifier = Modifier
@@ -204,7 +210,7 @@ fun ProcessScreen(
         ) {
             Text("Processes (${filteredProcesses.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             
-            IconButton(onClick = { fetchProcesses() }) {
+            OmniIconButton(onClick = { fetchProcesses() }) {
                 if (isLoading) {
                     CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                 } else {
@@ -220,7 +226,7 @@ fun ProcessScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Filter Input
-            OutlinedTextField(
+            OmniFormField(
                 value = filterText,
                 onValueChange = { filterText = it }, // Triggers local filter immediately
                 placeholder = { Text("Filter...") },
@@ -296,8 +302,7 @@ fun SortChip(label: String, option: SortOption, current: SortOption, onSelect: (
 
 @Composable
 fun ProcessItem(process: ProcessInfo, signalRClient: SignalRClient?, onProcessKilledAndVerified: (ProcessInfo) -> Unit) {
-    Card(
-        elevation = CardDefaults.cardElevation(1.dp),
+    OmniPanel(
         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
@@ -328,7 +333,7 @@ fun ProcessItem(process: ProcessInfo, signalRClient: SignalRClient?, onProcessKi
 
             // Compact Kill Button
             val coroutineScope = rememberCoroutineScope()
-            IconButton(
+            OmniIconButton(
                 onClick = { 
                     coroutineScope.launch {
                         signalRClient?.killProcess(process.id.toInt())?.subscribe() 

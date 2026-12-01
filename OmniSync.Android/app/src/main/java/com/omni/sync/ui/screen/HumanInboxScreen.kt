@@ -1,5 +1,7 @@
 package com.omni.sync.ui.screen
 
+import omni.ui.OmniColors
+
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -60,12 +62,12 @@ fun HumanInboxScreen(signalRClient: SignalRClient, onBack: () -> Unit) {
     }
     LaunchedEffect(authenticated) { refresh() }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF182B40).copy(alpha = 0.2f))) {
-        Row(Modifier.fillMaxWidth().background(Color(0xFF182B40)).padding(12.dp),
+    Column(Modifier.fillMaxSize().background(OmniColors.Bg)) {
+        Row(Modifier.fillMaxWidth().background(OmniColors.Surface).padding(12.dp),
             verticalAlignment = Alignment.CenterVertically) {
             OmniButton(onClick = onBack, variant = OmniButtonVariant.Ghost) { Text("Back") }
             Column(Modifier.weight(1f)) {
-                Text("Human Inbox", color = Color(0xFF8FC7E9),
+                Text("Human Inbox", color = OmniColors.Text,
                     style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("human@kernel · T3 / OpenRig", style = MaterialTheme.typography.labelSmall)
             }

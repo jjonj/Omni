@@ -1,5 +1,7 @@
 package com.omni.sync.ui.screen
 
+import omni.ui.OmniIconButton
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -40,7 +42,6 @@ import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -279,7 +280,7 @@ fun AgentSessionDetailScreen(
         Column(Modifier.fillMaxSize()) {
             // Header
             Row(Modifier.fillMaxWidth().background(p.surfaceAlt).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = p.text) }
+                OmniIconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = p.text) }
                 Column(Modifier.weight(1f)) {
                     Text(st?.title ?: "Loading…", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = p.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
@@ -288,11 +289,11 @@ fun AgentSessionDetailScreen(
                     )
                 }
                 val level = sessionId?.let { local.notify[it] } ?: AgentNotifyLevel.DEFAULT.name
-                IconButton(onClick = { showNotify = true }) {
+                OmniIconButton(onClick = { showNotify = true }) {
                     Icon(if (level == AgentNotifyLevel.MUTED.name) Icons.Default.NotificationsOff else Icons.Default.Notifications, "Notifications", tint = if (level == AgentNotifyLevel.MUTED.name) p.faint else p.text)
                 }
                 Box {
-                    IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, "More", tint = p.text) }
+                    OmniIconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, "More", tint = p.text) }
                     DropdownMenu(menuOpen, { menuOpen = false }) {
                         val s = st
                         if (s != null && !s.id.startsWith("new-")) {

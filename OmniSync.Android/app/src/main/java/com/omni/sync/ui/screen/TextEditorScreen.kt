@@ -1,5 +1,10 @@
 package com.omni.sync.ui.screen
 
+import omni.ui.OmniColors
+
+import com.omni.sync.ui.components.OmniFormField
+import omni.ui.OmniIconButton
+
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
@@ -304,7 +309,7 @@ class EditorVisualTransformation(
 
                 linkRegex.findAll(text).forEach { result ->
 
-                    addStyle(SpanStyle(color = Color(0xFF64B5F6), textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline), result.range.first, result.range.last + 1)
+                    addStyle(SpanStyle(color = OmniColors.Info, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline), result.range.first, result.range.last + 1)
 
                     
 
@@ -523,32 +528,32 @@ fun CustomTextSelectionMenu(toolbar: CustomTextToolbar) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     toolbar.onCut?.let {
-                        IconButton(onClick = { it(); toolbar.hide() }) {
+                        OmniIconButton(onClick = { it(); toolbar.hide() }) {
                             Icon(Icons.Default.ContentCut, "Cut", modifier = Modifier.size(20.dp))
                         }
                     }
                     toolbar.onCopy?.let {
-                        IconButton(onClick = { it(); toolbar.hide() }) {
+                        OmniIconButton(onClick = { it(); toolbar.hide() }) {
                             Icon(Icons.Default.ContentCopy, "Copy", modifier = Modifier.size(20.dp))
                         }
                     }
                     toolbar.onPaste?.let {
-                        IconButton(onClick = { it(); toolbar.hide() }) {
+                        OmniIconButton(onClick = { it(); toolbar.hide() }) {
                             Icon(Icons.Default.ContentPaste, "Paste", modifier = Modifier.size(20.dp))
                         }
                     }
                     toolbar.onSelectAll?.let {
-                        IconButton(onClick = { it(); toolbar.hide() }) {
+                        OmniIconButton(onClick = { it(); toolbar.hide() }) {
                             Icon(Icons.Default.SelectAll, "Select All", modifier = Modifier.size(20.dp))
                         }
                     }
                     
                     VerticalDivider(modifier = Modifier.padding(vertical = 8.dp))
                     
-                    IconButton(onClick = { toolbar.onBold.invoke(); toolbar.hide() }) {
+                    OmniIconButton(onClick = { toolbar.onBold.invoke(); toolbar.hide() }) {
                         Icon(Icons.Default.FormatBold, "Bold", modifier = Modifier.size(20.dp))
                     }
-                    IconButton(onClick = { toolbar.onItalic.invoke(); toolbar.hide() }) {
+                    OmniIconButton(onClick = { toolbar.onItalic.invoke(); toolbar.hide() }) {
                         Icon(Icons.Default.FormatItalic, "Italic", modifier = Modifier.size(20.dp))
                     }
 
@@ -562,7 +567,7 @@ fun CustomTextSelectionMenu(toolbar: CustomTextToolbar) {
                     )
 
                     Box {
-                        IconButton(onClick = { showEmojiMenu = true }) {
+                        OmniIconButton(onClick = { showEmojiMenu = true }) {
                             Icon(Icons.Default.EmojiEmotions, "Emojis", modifier = Modifier.size(20.dp))
                         }
                         DropdownMenu(
@@ -925,7 +930,7 @@ fun TextEditorScreen(
                                             showOpenFiles = false
                                         },
                                         trailingIcon = {
-                                            IconButton(onClick = { 
+                                            OmniIconButton(onClick = { 
                                                 filesViewModel.closeFile(file)
                                                 if (filesViewModel.openFiles.value.isEmpty()) {
                                                     onBack()
@@ -961,12 +966,12 @@ fun TextEditorScreen(
                         }
                     },
                     navigationIcon = {
-                        IconButton(onClick = exitHandler) {
+                        OmniIconButton(onClick = exitHandler) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
                     },
                     actions = {
-                        IconButton(onClick = { showSearch = !showSearch }) {
+                        OmniIconButton(onClick = { showSearch = !showSearch }) {
                             Icon(Icons.Default.Search, contentDescription = "Search")
                         }
                         
@@ -978,7 +983,7 @@ fun TextEditorScreen(
                             )
                         } else {
                             Row {
-                                IconButton(onClick = { filesViewModel.saveEditingContent() }) {
+                                OmniIconButton(onClick = { filesViewModel.saveEditingContent() }) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(Icons.Default.Save, contentDescription = "Save")
                                         if (autoSaveEnabled) {
@@ -987,7 +992,7 @@ fun TextEditorScreen(
                                         }
                                     }
                                 }
-                                IconButton(onClick = { 
+                                OmniIconButton(onClick = { 
                                     editingFile?.let { filesViewModel.closeFile(it) } 
                                     if (openFiles.isEmpty()) {
                                         onBack()
@@ -999,7 +1004,7 @@ fun TextEditorScreen(
                         }
 
                         Box {
-                            IconButton(onClick = { showMenu = true }) {
+                            OmniIconButton(onClick = { showMenu = true }) {
                                 Icon(Icons.Default.MoreVert, contentDescription = "Menu")
                             }
                             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
@@ -1242,7 +1247,7 @@ fun TextEditorScreen(
                     Surface(tonalElevation = 2.dp) {
                         Column(modifier = Modifier.padding(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(
+                                OmniFormField(
                                     value = searchQuery,
                                     onValueChange = { searchQuery = it },
                                     label = { Text("Find") },
@@ -1250,14 +1255,14 @@ fun TextEditorScreen(
                                     singleLine = true,
                                     trailingIcon = {
                                         if (searchQuery.isNotEmpty()) {
-                                            IconButton(onClick = { searchQuery = "" }) {
+                                            OmniIconButton(onClick = { searchQuery = "" }) {
                                                 Icon(Icons.Default.Clear, null)
                                             }
                                         }
                                     }
                                 )
                                 
-                                IconButton(onClick = {
+                                OmniIconButton(onClick = {
                                     if (searchQuery.isNotEmpty()) {
                                         val text = textFieldValue.text
                                         val currentEnd = textFieldValue.selection.end
@@ -1272,7 +1277,7 @@ fun TextEditorScreen(
                                     Icon(Icons.Default.KeyboardArrowDown, "Next")
                                 }
                                 
-                                IconButton(onClick = {
+                                OmniIconButton(onClick = {
                                     if (searchQuery.isNotEmpty()) {
                                         val text = textFieldValue.text
                                         val currentStart = textFieldValue.selection.start
@@ -1287,12 +1292,12 @@ fun TextEditorScreen(
                                     Icon(Icons.Default.KeyboardArrowUp, "Previous")
                                 }
 
-                                IconButton(onClick = { showSearch = false }) {
+                                OmniIconButton(onClick = { showSearch = false }) {
                                     Icon(Icons.Default.Close, null)
                                 }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                                OutlinedTextField(
+                                OmniFormField(
                                     value = replaceQuery,
                                     onValueChange = { replaceQuery = it },
                                     label = { Text("Replace with") },
@@ -1325,7 +1330,7 @@ fun TextEditorScreen(
                     val iconModifier = Modifier.size(20.dp)
                     val btnModifier = Modifier.padding(horizontal = 4.dp)
                     
-                    IconButton(onClick = {
+                    OmniIconButton(onClick = {
                         try {
                             modifyLines { lines -> lines.flatMap { listOf(it, it) } }
                         } catch (e: Exception) {
@@ -1334,7 +1339,7 @@ fun TextEditorScreen(
                     }, modifier = btnModifier) {
                         Icon(Icons.Default.LibraryAdd, "Duplicate Line", modifier = iconModifier)
                     }
-                    IconButton(onClick = {
+                    OmniIconButton(onClick = {
                         try {
                             val text = textFieldValue.text
                             val range = getSelectedLinesRange()
@@ -1363,7 +1368,7 @@ fun TextEditorScreen(
                     }, modifier = btnModifier) {
                         Icon(Icons.Default.Delete, "Delete Line", modifier = iconModifier)
                     }
-                    IconButton(onClick = {
+                    OmniIconButton(onClick = {
                         try {
                             val text = textFieldValue.text
                             val range = getSelectedLinesRange()
@@ -1388,7 +1393,7 @@ fun TextEditorScreen(
                     }, modifier = btnModifier) {
                         Icon(Icons.Default.ArrowUpward, "Move Up", modifier = iconModifier)
                     }
-                    IconButton(onClick = {
+                    OmniIconButton(onClick = {
                         try {
                             val text = textFieldValue.text
                             val range = getSelectedLinesRange()
@@ -1416,14 +1421,14 @@ fun TextEditorScreen(
                     }, modifier = btnModifier) {
                         Icon(Icons.Default.ArrowDownward, "Move Down", modifier = iconModifier)
                     }
-                    IconButton(onClick = {
+                    OmniIconButton(onClick = {
                         val range = getSelectedLinesRange()
                         val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("OmniLines", textFieldValue.text.substring(range.first, range.second)))
                     }, modifier = btnModifier) {
                         Icon(Icons.Default.ContentCopy, "Copy Line", modifier = iconModifier)
                     }
-                    IconButton(onClick = {
+                    OmniIconButton(onClick = {
                         val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                         clipboard.primaryClip?.getItemAt(0)?.text?.let { clipText ->
                             val text = textFieldValue.text
@@ -1434,11 +1439,11 @@ fun TextEditorScreen(
                         Icon(Icons.Default.ContentPaste, "Paste", modifier = iconModifier)
                     }
 
-                    IconButton(onClick = { startVoiceRecognition() }, modifier = btnModifier) {
+                    OmniIconButton(onClick = { startVoiceRecognition() }, modifier = btnModifier) {
                         Icon(Icons.Default.Mic, "Voice Input", modifier = iconModifier, tint = MaterialTheme.colorScheme.primary)
                     }
                     
-                    IconButton(onClick = {
+                    OmniIconButton(onClick = {
                         val text = textFieldValue.text
                         val sel = textFieldValue.selection
                         val selectedText = text.substring(sel.start, sel.end)
@@ -1449,7 +1454,7 @@ fun TextEditorScreen(
                         Icon(Icons.Default.FormatBold, "Bold", modifier = iconModifier)
                     }
                     
-                    IconButton(onClick = {
+                    OmniIconButton(onClick = {
                         val text = textFieldValue.text
                         val sel = textFieldValue.selection
                         val selectedText = text.substring(sel.start, sel.end)
@@ -1460,7 +1465,7 @@ fun TextEditorScreen(
                         Icon(Icons.Default.FormatItalic, "Italic", modifier = iconModifier)
                     }
                     
-                    IconButton(onClick = {
+                    OmniIconButton(onClick = {
                         val text = textFieldValue.text
                         val sel = textFieldValue.selection
                         val selectedText = text.substring(sel.start, sel.end)
@@ -1638,19 +1643,19 @@ fun TextEditorScreen(
                                 Spacer(Modifier.width(8.dp))
                                 Text("AI Assistant", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                                 
-                                IconButton(onClick = { 
+                                OmniIconButton(onClick = { 
                                     aiWindowState = if (aiWindowState == "MINIMIZED") "NORMAL" else "MINIMIZED"
                                 }, modifier = Modifier.size(24.dp)) {
                                     Icon(if (aiWindowState == "MINIMIZED") Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
                                 }
 
-                                IconButton(onClick = { 
+                                OmniIconButton(onClick = { 
                                     aiWindowState = if (aiWindowState == "MAXIMIZED") "NORMAL" else "MAXIMIZED"
                                 }, modifier = Modifier.size(24.dp)) {
                                     Icon(if (aiWindowState == "MAXIMIZED") Icons.Default.FullscreenExit else Icons.Default.Fullscreen, null)
                                 }
 
-                                IconButton(onClick = { filesViewModel.stopCliHookin() }, modifier = Modifier.size(24.dp)) {
+                                OmniIconButton(onClick = { filesViewModel.stopCliHookin() }, modifier = Modifier.size(24.dp)) {
                                     Icon(Icons.Default.Close, null)
                                 }
                             }
@@ -1692,7 +1697,7 @@ fun TextEditorScreen(
                                 }
 
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                                    OutlinedTextField(
+                                    OmniFormField(
                                         value = aiInputText,
                                         onValueChange = { aiInputText = it },
                                         modifier = Modifier.weight(1f),
@@ -1700,7 +1705,7 @@ fun TextEditorScreen(
                                         maxLines = 2,
                                         textStyle = TextStyle(fontSize = 12.sp)
                                     )
-                                    IconButton(onClick = {
+                                    OmniIconButton(onClick = {
                                         if (aiInputText.isNotBlank() && aiHookinPid != null) {
                                             signalRClient.sendAiMessage(aiInputText, aiHookinPid)
                                             aiInputText = ""
@@ -1766,7 +1771,7 @@ fun TextEditorScreen(
             onDismissRequest = { showGoToLineDialog = false; goToLineInput = "" },
             title = { Text("Go to Line") },
             text = {
-                OutlinedTextField(
+                OmniFormField(
                     value = goToLineInput,
                     onValueChange = { input -> 
                         if (input.all { it.isDigit() }) {
@@ -1814,7 +1819,7 @@ fun TextEditorScreen(
             onDismissRequest = { showSaveCopyDialog = false },
             title = { Text("Save Copy As") },
             text = {
-                OutlinedTextField(
+                OmniFormField(
                     value = copyFileName,
                     onValueChange = { copyFileName = it },
                     label = { Text("Filename") },

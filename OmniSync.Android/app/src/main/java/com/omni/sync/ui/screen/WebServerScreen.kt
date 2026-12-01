@@ -1,5 +1,7 @@
 package com.omni.sync.ui.screen
 
+import omni.ui.OmniIconButton
+
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebChromeClient
@@ -85,17 +87,17 @@ fun WebServerScreen(
                 },
                 navigationIcon = {
                     if (isMoreMode) {
-                        IconButton(onClick = { isMoreMode = false }) {
+                        OmniIconButton(onClick = { isMoreMode = false }) {
                             Icon(Icons.Default.ArrowBack, contentDescription = "Back to Web")
                         }
                     }
                 },
                 actions = {
                     if (!isMoreMode) {
-                        IconButton(onClick = { webView?.reload() }) {
+                        OmniIconButton(onClick = { webView?.reload() }) {
                             Icon(Icons.Default.Refresh, contentDescription = "Reload")
                         }
-                        IconButton(onClick = { isMoreMode = true }) {
+                        OmniIconButton(onClick = { isMoreMode = true }) {
                             Icon(Icons.Default.MoreVert, contentDescription = "More")
                         }
                     }

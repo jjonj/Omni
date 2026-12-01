@@ -1,5 +1,9 @@
 package com.omni.sync.ui.screen
 
+import com.omni.sync.ui.components.OmniFormField
+import com.omni.sync.ui.components.OmniPanel
+import omni.ui.OmniIconButton
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
@@ -180,15 +184,15 @@ fun MacroManagerScreen(
             TopAppBar(
                 title = { Text("Macro Manager") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    OmniIconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
                 actions = {
-                    IconButton(onClick = { mainViewModel.fetchMacros() }) {
+                    OmniIconButton(onClick = { mainViewModel.fetchMacros() }) {
                         Icon(Icons.Default.Refresh, contentDescription = "Sync with Hub")
                     }
-                    IconButton(onClick = { showHelpDialog = true }) {
+                    OmniIconButton(onClick = { showHelpDialog = true }) {
                         Icon(Icons.Default.HelpOutline, contentDescription = "Syntax Help")
                     }
                 }
@@ -201,7 +205,7 @@ fun MacroManagerScreen(
                 .padding(paddingValues)
         ) {
             // integrated Macro Editor
-            Card(
+            OmniPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp),
@@ -215,7 +219,7 @@ fun MacroManagerScreen(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     
-                    OutlinedTextField(
+                    OmniFormField(
                         value = editorName,
                         onValueChange = { editorName = it },
                         label = { Text("Name") },
@@ -251,10 +255,10 @@ fun MacroManagerScreen(
                                 "star" -> Icons.Default.Star
                                 else -> Icons.Default.PlayArrow
                             }
-                            IconButton(
+                            OmniIconButton(
                                 onClick = { editorIconName = icon },
                                 modifier = Modifier.size(36.dp),
-                                colors = if (isSelected) IconButtonDefaults.iconButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer) else IconButtonDefaults.iconButtonColors()
+                                variant = if (isSelected) OmniButtonVariant.Secondary else OmniButtonVariant.Ghost
                             ) {
                                 Icon(vector, null, modifier = Modifier.size(20.dp), tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                             }
@@ -346,7 +350,7 @@ fun MacroManagerScreen(
                         Spacer(modifier = Modifier.height(4.dp))
                     }
 
-                    OutlinedTextField(
+                    OmniFormField(
                         value = editorScript,
                         onValueChange = { editorScript = it },
                         label = { Text("Script") },
@@ -440,7 +444,7 @@ fun MacroManagerScreen(
                             else -> Icons.Default.PlayArrow
                         }
 
-                        Card(
+                        OmniPanel(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 4.dp),
@@ -464,11 +468,11 @@ fun MacroManagerScreen(
                                     Text(macro.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
                                 }
                                 
-                                IconButton(onClick = { runMacro(macro.script) }, modifier = Modifier.size(32.dp)) {
+                                OmniIconButton(onClick = { runMacro(macro.script) }, modifier = Modifier.size(32.dp)) {
                                     Icon(Icons.Default.PlayCircle, contentDescription = "Run", tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(20.dp))
                                 }
 
-                                IconButton(onClick = {
+                                OmniIconButton(onClick = {
                                     mainViewModel.deleteMacro(macro)
                                     if (editingMacroId == macro.id) resetEditor()
                                 }, modifier = Modifier.size(32.dp)) {
@@ -617,7 +621,7 @@ fun MacroManagerScreen(
                 Column {
                     Text("Provide value for: ${inputPrompt ?: "Input"}")
                     Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
+                    OmniFormField(
                         value = inputValue,
                         onValueChange = { inputValue = it },
                         singleLine = true,
@@ -647,7 +651,7 @@ fun MacroManagerScreen(
             modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)),
             contentAlignment = Alignment.Center
         ) {
-            Card(
+            OmniPanel(
                 modifier = Modifier.width(250.dp),
                 shape = RoundedCornerShape(16.dp)
             ) {

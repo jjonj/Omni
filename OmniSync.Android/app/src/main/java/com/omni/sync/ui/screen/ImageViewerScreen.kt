@@ -1,5 +1,7 @@
 package com.omni.sync.ui.screen
 
+import omni.ui.OmniIconButton
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -138,12 +140,12 @@ fun ImageViewerScreen(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    OmniIconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White)
                     }
                 },
                 actions = {
-                    IconButton(onClick = { isSlideshowActive = !isSlideshowActive }) {
+                    OmniIconButton(onClick = { isSlideshowActive = !isSlideshowActive }) {
                         Icon(
                             if (isSlideshowActive) Icons.Default.Pause else Icons.Default.PlayArrow,
                             "Slideshow",
@@ -152,7 +154,7 @@ fun ImageViewerScreen(
                     }
                     
                     Box {
-                        IconButton(onClick = { showSlideshowMenu = true }) {
+                        OmniIconButton(onClick = { showSlideshowMenu = true }) {
                             Icon(Icons.Default.Settings, "Slideshow Settings", tint = Color.White)
                         }
                         DropdownMenu(

@@ -1,5 +1,7 @@
 package com.omni.sync.ui.screen
 
+import omni.ui.OmniColors
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,9 +33,9 @@ import omni.ui.OmniButtonVariant
 
 private const val MIN = 60_000L
 private const val HOUR = 60 * MIN
-private val BLUE = Color(0xFF4DA3FF)
-private val ORANGE = Color(0xFFFF8A3D)
-private val GOLD = Color(0xFFFFC078)
+private val BLUE = OmniColors.Info
+private val ORANGE = OmniColors.AccentText
+private val GOLD = OmniColors.Warn
 private fun millis(iso: String?): Long? {
     if (iso.isNullOrBlank()) return null
     return runCatching { Instant.parse(iso).toEpochMilli() }.getOrNull()

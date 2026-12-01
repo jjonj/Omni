@@ -1,5 +1,11 @@
 package com.omni.sync.ui.screen
 
+import omni.ui.OmniColors
+
+import com.omni.sync.ui.components.OmniFormField
+import com.omni.sync.ui.components.OmniPanel
+import omni.ui.OmniIconButton
+
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -185,10 +191,9 @@ fun InProgressBookItem(
             ),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Card(
+        OmniPanel(
             modifier = Modifier.aspectRatio(0.7f).fillMaxWidth(),
             shape = RoundedCornerShape(8.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
         ) {
             val thumbPath = book.coverPath ?: if (book.type == BookType.PDF || book.type == BookType.EPUB) book.path else null
             
@@ -362,12 +367,12 @@ fun BooksScreen(
             TopAppBar(
                 title = { Text("Books") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    OmniIconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
                 actions = {
-                    IconButton(
+                    OmniIconButton(
                         onClick = { booksViewModel.scanLibrary() },
                         enabled = isConnected
                     ) { 
@@ -435,7 +440,7 @@ fun BooksScreen(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedTextField(
+                OmniFormField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     modifier = Modifier.weight(1f),
@@ -443,7 +448,7 @@ fun BooksScreen(
                     leadingIcon = { Icon(Icons.Default.Search, null) },
                     trailingIcon = {
                         if (searchQuery.isNotEmpty())
-                            IconButton(onClick = { searchQuery = "" }) { Icon(Icons.Default.Close, null) }
+                            OmniIconButton(onClick = { searchQuery = "" }) { Icon(Icons.Default.Close, null) }
                     },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp)
@@ -623,7 +628,7 @@ fun BookListItem(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    Card(
+    OmniPanel(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 3.dp)
@@ -632,7 +637,6 @@ fun BookListItem(
                 onLongClick = onLongClick
             ),
         shape = RoundedCornerShape(10.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(modifier = Modifier.size(48.dp)) {
@@ -651,9 +655,9 @@ fun BookListItem(
                         contentDescription = bookTypeLabel(book.type),
                         modifier = Modifier.size(36.dp).align(Alignment.Center),
                         tint = when (book.type) {
-                            BookType.PDF -> Color(0xFFE53935)
-                            BookType.EPUB -> Color(0xFF43A047)
-                            BookType.AUDIOBOOK -> Color(0xFF1E88E5)
+                            BookType.PDF -> OmniColors.Bad
+                            BookType.EPUB -> OmniColors.Ok
+                            BookType.AUDIOBOOK -> OmniColors.Info
                             BookType.UNKNOWN -> MaterialTheme.colorScheme.outline
                         }
                     )
@@ -688,11 +692,11 @@ fun BookListItem(
             }
             
             if (isDownloaded) {
-                Icon(Icons.Default.DownloadDone, null, tint = Color(0xFF43A047))
+                Icon(Icons.Default.DownloadDone, null, tint = OmniColors.Ok)
             } else if (isDownloading) {
                 CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
             } else {
-                IconButton(onClick = onDownloadClick) {
+                OmniIconButton(onClick = onDownloadClick) {
                     Icon(Icons.Default.Download, null, tint = MaterialTheme.colorScheme.primary)
                 }
             }
@@ -741,7 +745,7 @@ fun BooksPathBrowser(
         title = { 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Select category")
-                IconButton(onClick = { isNewFolderDialogVisible = true }) {
+                OmniIconButton(onClick = { isNewFolderDialogVisible = true }) {
                     Icon(Icons.Default.CreateNewFolder, contentDescription = "New Folder")
                 }
             }
@@ -801,7 +805,7 @@ fun BooksPathBrowser(
             onDismissRequest = { isNewFolderDialogVisible = false },
             title = { Text("New Category") },
             text = {
-                OutlinedTextField(
+                OmniFormField(
                     value = newFolderName,
                     onValueChange = { newFolderName = it },
                     label = { Text("Folder Name") },
@@ -1005,7 +1009,7 @@ fun AudiobookMiniPlayer(
 
                 // Timer Button
                 Box {
-                    IconButton(onClick = { isTimerMenuVisible = true }) {
+                    OmniIconButton(onClick = { isTimerMenuVisible = true }) {
                         Icon(
                             if (sleepTimerMs > 0) Icons.Default.Timer else Icons.Default.TimerOff,
                             null, modifier = Modifier.size(20.dp),
@@ -1022,7 +1026,7 @@ fun AudiobookMiniPlayer(
                     }
                 }
 
-                IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
+                OmniIconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
                     Icon(Icons.Default.Close, "Close")
                 }
             }
@@ -1043,16 +1047,16 @@ fun AudiobookMiniPlayer(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
+                OmniIconButton(
                     onClick = { exoPlayer.seekToPreviousMediaItem() },
                     enabled = currentMediaIndex > 0
                 ) {
                     Icon(Icons.Default.SkipPrevious, "Prev Track")
                 }
-                IconButton(onClick = { exoPlayer.seekTo((exoPlayer.currentPosition - 30_000).coerceAtLeast(0L)) }) {
+                OmniIconButton(onClick = { exoPlayer.seekTo((exoPlayer.currentPosition - 30_000).coerceAtLeast(0L)) }) {
                     Icon(Icons.Default.Replay30, "Back 30s")
                 }
-                IconButton(
+                OmniIconButton(
                     onClick = { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() },
                     modifier = Modifier.size(56.dp)
                 ) {
@@ -1063,10 +1067,10 @@ fun AudiobookMiniPlayer(
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
-                IconButton(onClick = { exoPlayer.seekTo(exoPlayer.currentPosition + 30_000) }) {
+                OmniIconButton(onClick = { exoPlayer.seekTo(exoPlayer.currentPosition + 30_000) }) {
                     Icon(Icons.Default.Forward30, "Forward 30s")
                 }
-                IconButton(
+                OmniIconButton(
                     onClick = { exoPlayer.seekToNextMediaItem() },
                     enabled = currentMediaIndex < mediaItemCount - 1
                 ) {

@@ -1,5 +1,9 @@
 package com.omni.sync.ui.screen
 
+import com.omni.sync.ui.components.OmniFormField
+import com.omni.sync.ui.components.OmniPanel
+import omni.ui.OmniIconButton
+
 import omni.ui.OmniSwitch
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -115,7 +119,7 @@ fun BrowserControlScreen(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            OutlinedTextField(
+            OmniFormField(
                 value = urlInput,
                 onValueChange = { viewModel.onUrlChanged(it) },
                 label = { Text("URL") },
@@ -123,7 +127,7 @@ fun BrowserControlScreen(
                 leadingIcon = { Icon(Icons.Default.Public, contentDescription = null) },
                 trailingIcon = {
                     if (urlInput.isNotBlank()) {
-                        IconButton(onClick = { viewModel.onUrlChanged("") }) {
+                        OmniIconButton(onClick = { viewModel.onUrlChanged("") }) {
                             Icon(Icons.Default.Close, contentDescription = "Clear URL")
                         }
                     }
@@ -136,11 +140,11 @@ fun BrowserControlScreen(
                 )
             )
 
-            IconButton(onClick = { viewModel.bookmarkCurrentTab() }) {
+            OmniIconButton(onClick = { viewModel.bookmarkCurrentTab() }) {
                 Icon(Icons.Default.Star, "Bookmark", tint = MaterialTheme.colorScheme.secondary)
             }
 
-            IconButton(onClick = { viewModel.loadUrlFromClipboard(context) }) {
+            OmniIconButton(onClick = { viewModel.loadUrlFromClipboard(context) }) {
                 Icon(Icons.Default.ContentPasteGo, "Paste & Go", tint = MaterialTheme.colorScheme.primary)
             }
         }
@@ -284,7 +288,7 @@ fun BrowserControlScreen(
         // Tab List display
         if (showTabList && tabList.isNotEmpty()) {
             Spacer(modifier = Modifier.height(8.dp))
-            Card(
+            OmniPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
@@ -293,7 +297,7 @@ fun BrowserControlScreen(
                 Column(modifier = Modifier.padding(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Text("Open Chrome Tabs", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                        IconButton(onClick = { showTabList = false }, modifier = Modifier.size(24.dp)) {
+                        OmniIconButton(onClick = { showTabList = false }, modifier = Modifier.size(24.dp)) {
                             Icon(Icons.Default.Close, null)
                         }
                     }
@@ -326,7 +330,7 @@ fun BrowserControlScreen(
                                         Text(text = url, style = MaterialTheme.typography.bodySmall, color = Color.Gray, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
-                                IconButton(
+                                OmniIconButton(
                                     onClick = { 
                                         if (tabId != null) {
                                             viewModel.closeSpecificTab(tabId)
@@ -348,14 +352,14 @@ fun BrowserControlScreen(
         // Custom cleanup patterns list
         if (showCleanupPatterns) {
             Spacer(modifier = Modifier.height(8.dp))
-            Card(
+            OmniPanel(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
             ) {
                 Column(modifier = Modifier.padding(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Text("Cleanup Patterns", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                        IconButton(onClick = { showCleanupPatterns = false }, modifier = Modifier.size(24.dp)) {
+                        OmniIconButton(onClick = { showCleanupPatterns = false }, modifier = Modifier.size(24.dp)) {
                             Icon(Icons.Default.Close, null)
                         }
                     }
@@ -365,7 +369,7 @@ fun BrowserControlScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         var newPattern by remember { mutableStateOf("") }
-                        OutlinedTextField(
+                        OmniFormField(
                             value = newPattern,
                             onValueChange = { newPattern = it },
                             label = { Text("New Pattern (e.g. *.google.com/*)") },
@@ -373,7 +377,7 @@ fun BrowserControlScreen(
                             singleLine = true,
                             textStyle = TextStyle(fontSize = 14.sp)
                         )
-                        IconButton(onClick = { 
+                        OmniIconButton(onClick = { 
                             viewModel.addCleanupPattern(newPattern)
                             newPattern = ""
                         }) {
@@ -401,7 +405,7 @@ fun BrowserControlScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            IconButton(
+                            OmniIconButton(
                                 onClick = { viewModel.removeCleanupPattern(pattern) },
                                 modifier = Modifier.size(20.dp)
                             ) {
@@ -611,12 +615,11 @@ fun BookmarkItem(
     onClick: () -> Unit, 
     onDelete: () -> Unit
 ) {
-    Card(
+    OmniPanel(
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .clickable { onClick() },
-        elevation = CardDefaults.cardElevation(2.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Row(
@@ -646,7 +649,7 @@ fun BookmarkItem(
                 )
             }
             
-            IconButton(onClick = onDelete, modifier = Modifier.size(24.dp)) {
+            OmniIconButton(onClick = onDelete, modifier = Modifier.size(24.dp)) {
                 Icon(
                     Icons.Default.Delete, 
                     contentDescription = "Remove", 

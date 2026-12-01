@@ -1,5 +1,7 @@
 package com.omni.sync.ui.screen
 
+import com.omni.sync.ui.components.OmniFormField
+
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -17,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -154,7 +155,7 @@ fun OmniDesignScreen(onBack: () -> Unit, diagramId: String? = null) {
             text = {
                 Column {
                     Text("The editor always runs offline from this phone. Configure a reachable, private OmniDesign service URL for optional sync.")
-                    OutlinedTextField(
+                    OmniFormField(
                         value = editingEndpoint,
                         onValueChange = { editingEndpoint = it },
                         label = { Text("Service / Gateway URL") },

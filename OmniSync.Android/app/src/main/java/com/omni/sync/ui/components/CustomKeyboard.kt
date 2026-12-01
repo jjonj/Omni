@@ -1,5 +1,7 @@
 package com.omni.sync.ui.components
 
+import omni.ui.OmniColors
+
 import android.media.AudioManager
 import android.media.SoundPool
 import android.media.ToneGenerator
@@ -318,8 +320,8 @@ fun KeyboardKey(
                 }
             }, 
         shape = RoundedCornerShape(6.dp), 
-        color = if (isPressed || isToggled) MaterialTheme.colorScheme.primaryContainer else if (def.isSystem) Color(0xFF444444) else Color(0xFF2C2C2C), 
-        contentColor = if (isPressed || isToggled) MaterialTheme.colorScheme.onPrimaryContainer else if (def.isSystem) Color(0xFFBB86FC) else Color.White
+        color = if (isPressed || isToggled) MaterialTheme.colorScheme.primaryContainer else if (def.isSystem) OmniColors.Surface3 else OmniColors.Surface2, 
+        contentColor = if (isPressed || isToggled) MaterialTheme.colorScheme.onPrimaryContainer else if (def.isSystem) OmniColors.AccentText else Color.White
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
             Text(def.label, fontSize = 16.sp, fontWeight = FontWeight.Bold)

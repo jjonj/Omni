@@ -1,5 +1,8 @@
 package com.omni.sync.ui.screen
 
+import com.omni.sync.ui.components.OmniFormField
+import omni.ui.OmniIconButton
+
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.background
@@ -91,11 +94,11 @@ internal fun OmniAiScheduleDialog(
         text = {
             Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (targetTitle == null) OutlinedTextField(
+                if (targetTitle == null) OmniFormField(
                     value = title, onValueChange = { title = it.take(120) },
                     label = { Text("New session title") }, modifier = Modifier.fillMaxWidth(),
                     enabled = !busy, singleLine = true, shape = RoundedCornerShape(14.dp))
-                OutlinedTextField(
+                OmniFormField(
                     value = prompt, onValueChange = { prompt = it.take(8_000) },
                     label = { Text("Prompt to send") },
                     placeholder = { Text("Describe the work to do…") },
@@ -157,7 +160,7 @@ internal fun OmniAiScheduleDialog(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            if (job.status == "scheduled") IconButton(
+                            if (job.status == "scheduled") OmniIconButton(
                                 onClick = { onCancelJob(job.id) }, enabled = !busy) {
                                 Icon(Icons.Default.Close, "Cancel ${job.title}")
                             }

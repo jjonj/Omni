@@ -1,5 +1,9 @@
 package com.omni.sync.ui.screen
 
+import com.omni.sync.ui.components.OmniFormField
+import com.omni.sync.ui.components.OmniPanel
+import omni.ui.OmniIconButton
+
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -48,7 +52,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -57,10 +60,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -1068,7 +1069,7 @@ private fun TaskBoardContents(parentPadding: PaddingValues, signalR: SignalRClie
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            IconButton(onClick = { searchOpen = !searchOpen },
+                            OmniIconButton(onClick = { searchOpen = !searchOpen },
                                 modifier = Modifier.size(36.dp)) {
                                 Icon(Icons.Filled.Search, contentDescription = "Search tasks",
                                     tint = if (searchOpen || taskQuery.isNotEmpty()) TaskBoardColors.blue
@@ -1132,7 +1133,7 @@ private fun TaskBoardContents(parentPadding: PaddingValues, signalR: SignalRClie
                                 style = MaterialTheme.typography.labelSmall)
                         }
                         if (searchOpen || taskQuery.isNotBlank()) {
-                            OutlinedTextField(
+                            OmniFormField(
                                 value = taskQuery, onValueChange = { taskQuery = it },
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp),
                                 placeholder = { Text("Search ID, title, description, notes…") },
@@ -1328,7 +1329,7 @@ private fun TaskBoardContents(parentPadding: PaddingValues, signalR: SignalRClie
             }
 
             error?.let { message ->
-                Card(
+                OmniPanel(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
@@ -1943,7 +1944,7 @@ private fun TaskDumpDialog(
             ) {
                 Text("One task per line. Mark Priority for urgent items.",
                     style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(
+                OmniFormField(
                     value = text,
                     onValueChange = onTextChange,
                     modifier = Modifier.fillMaxWidth(),
@@ -2208,7 +2209,7 @@ private fun PendingCreateCard(create: OptimisticTaskCreate, column: TaskBoardCol
     var expanded by remember(create.operationId) { mutableStateOf(false) }
     val confirmed = create.status.startsWith("Created on PC")
     val accent = if (confirmed) parseColumnColor(column.color) else TaskBoardColors.amber
-    Card(
+    OmniPanel(
         modifier = Modifier.fillMaxWidth()
             .border(1.dp, accent.copy(alpha = .6f), RoundedCornerShape(7.dp))
             .clickable { expanded = !expanded },
@@ -2272,7 +2273,7 @@ private fun TaskColumn(
     val sortedTasks = remember(tasks, sortMode, column.terminal) { mobileOrderedTasks(tasks, sortMode, column.terminal) }
     val tint = parseColumnColor(column.color)
 
-    Card(
+    OmniPanel(
         modifier = Modifier
             .width(286.dp)
             .fillMaxHeight()
@@ -2378,7 +2379,7 @@ private fun TaskCard(
         task.description.isNotBlank() || task.parent != null
 
     Box {
-        Card(
+        OmniPanel(
             modifier = Modifier.fillMaxWidth()
                 .drawBehind {
                     if (isEpicChild) drawLine(
@@ -2422,7 +2423,7 @@ private fun TaskCard(
                     if (task.claimedBy != null) Box(
                         Modifier.size(7.dp).background(TaskBoardColors.green, CircleShape))
                     Spacer(Modifier.weight(1f))
-                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(34.dp)) {
+                    OmniIconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(34.dp)) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "Actions for ${task.id}",
                             tint = TaskBoardColors.muted, modifier = Modifier.size(18.dp))
                     }
@@ -2797,7 +2798,7 @@ private fun TaskEditorDialog(
                     OmniButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !busy, variant = OmniButtonVariant.Ghost) {
                         Text(if (selectedFiles.isEmpty()) "+ Attach" else "+ Attach (${selectedFiles.size})")
                     }
-                    IconButton(onClick = onDismiss, enabled = !busy) {
+                    OmniIconButton(onClick = onDismiss, enabled = !busy) {
                         Icon(Icons.Filled.Close, contentDescription = "Close",
                             tint = TaskBoardColors.muted)
                     }
@@ -2826,12 +2827,12 @@ private fun TaskEditorDialog(
                                 }
                             }
                         }
-                        OutlinedTextField(value = quickReply, onValueChange = { quickReply = it },
+                        OmniFormField(value = quickReply, onValueChange = { quickReply = it },
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text(if (answerOptions.isEmpty()) "Your response" else "Selected / custom response") },
                             minLines = 1, maxLines = 3)
                         if (verification) {
-                            OutlinedTextField(value = quickFeedback, onValueChange = { quickFeedback = it },
+                            OmniFormField(value = quickFeedback, onValueChange = { quickFeedback = it },
                                 modifier = Modifier.fillMaxWidth(),
                                 label = { Text("What needs changing? (optional)") }, maxLines = 3)
                         }
@@ -2901,7 +2902,7 @@ private fun TaskEditorDialog(
                             Text("Identity & workflow", color = sectionAccent,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold)
-                OutlinedTextField(
+                OmniFormField(
                     value = title,
                     onValueChange = { title = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -2919,7 +2920,7 @@ private fun TaskEditorDialog(
                         onSelected = { column = it }
                     )
                     Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
+                    OmniFormField(
                         value = description,
                         onValueChange = { description = it },
                         modifier = Modifier.fillMaxWidth(),
@@ -2970,7 +2971,7 @@ private fun TaskEditorDialog(
                 )
                 Spacer(Modifier.height(10.dp))
 
-                OutlinedTextField(
+                OmniFormField(
                     value = category,
                     onValueChange = { category = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -3015,7 +3016,7 @@ private fun TaskEditorDialog(
 
                 if (isQuestion) {
                     Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
+                    OmniFormField(
                         value = questionPrompt,
                         onValueChange = { questionPrompt = it },
                         modifier = Modifier.fillMaxWidth(),
@@ -3023,7 +3024,7 @@ private fun TaskEditorDialog(
                         minLines = 2
                     )
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
+                    OmniFormField(
                         value = questionOptions,
                         onValueChange = { questionOptions = it },
                         modifier = Modifier.fillMaxWidth(),
@@ -3031,7 +3032,7 @@ private fun TaskEditorDialog(
                         placeholder = { Text("Optional — one per line") },
                         minLines = 2
                     )
-                    OutlinedTextField(value = questionAnswer, onValueChange = { questionAnswer = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Your answer") }, minLines = 2)
+                    OmniFormField(value = questionAnswer, onValueChange = { questionAnswer = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Your answer") }, minLines = 2)
                 }
                 }
 
@@ -3043,7 +3044,7 @@ private fun TaskEditorDialog(
                                 color = sectionAccent, style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
+                OmniFormField(
                     value = description,
                     onValueChange = { description = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -3062,7 +3063,7 @@ private fun TaskEditorDialog(
                         Text(update.text, style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                OutlinedTextField(
+                OmniFormField(
                     value = descriptionUpdate,
                     onValueChange = { descriptionUpdate = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -3071,7 +3072,7 @@ private fun TaskEditorDialog(
                 )
 
                 Spacer(Modifier.height(10.dp))
-                if (kind != "epic") OutlinedTextField(
+                if (kind != "epic") OmniFormField(
                     value = acceptanceCriteria,
                     onValueChange = { acceptanceCriteria = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -3091,7 +3092,7 @@ private fun TaskEditorDialog(
                     Text(original.userNotes, style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(8.dp))
                 }
-                OutlinedTextField(
+                OmniFormField(
                     value = userNotes,
                     onValueChange = {
                         userNotes = it
@@ -3116,18 +3117,18 @@ private fun TaskEditorDialog(
                                 color = sectionAccent, style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold)
                 if (kind != "epic") {
-                        OutlinedTextField(value = dependsOn, onValueChange = { dependsOn = it },
+                        OmniFormField(value = dependsOn, onValueChange = { dependsOn = it },
                             modifier = Modifier.fillMaxWidth(), label = { Text("Prerequisite task IDs") },
                             supportingText = { Text("Tasks that must finish before work begins") })
-                        OutlinedTextField(value = relatedTo, onValueChange = { relatedTo = it },
+                        OmniFormField(value = relatedTo, onValueChange = { relatedTo = it },
                             modifier = Modifier.fillMaxWidth(), label = { Text("Related task / epic IDs") })
-                        OutlinedTextField(value = iconName, onValueChange = { iconName = it },
+                        OmniFormField(value = iconName, onValueChange = { iconName = it },
                             modifier = Modifier.fillMaxWidth(), label = { Text("Icon (optional)") },
                             singleLine = true)
                 }
 
                 Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
+                OmniFormField(
                     value = notes,
                     onValueChange = { notes = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -3136,7 +3137,7 @@ private fun TaskEditorDialog(
                 )
 
                 Spacer(Modifier.height(10.dp))
-                if (kind != "epic" && aiNotes.isNotBlank()) OutlinedTextField(
+                if (kind != "epic" && aiNotes.isNotBlank()) OmniFormField(
                     value = aiNotes,
                     onValueChange = { aiNotes = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -3342,7 +3343,7 @@ private fun ColumnManagerDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 columns.forEachIndexed { index, column ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    OmniPanel(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(10.dp)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -3469,7 +3470,7 @@ private fun TextEntryDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            OutlinedTextField(
+            OmniFormField(
                 value = value,
                 onValueChange = { value = it },
                 modifier = Modifier.fillMaxWidth(),

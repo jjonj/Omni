@@ -1,5 +1,12 @@
 package com.omni.sync.ui.screen
 
+import androidx.compose.ui.graphics.lerp
+import com.omni.sync.ui.components.OmniFormField
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
+import omni.ui.OmniColors
+import omni.ui.OmniIconButton
+
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.ConnectivityManager
@@ -37,13 +44,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -358,12 +362,12 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
                     }, text = { Text(tab.title, maxLines = 1) })
                 }
             }
-            IconButton(onClick = {
+            OmniIconButton(onClick = {
                 if (current.tab == WartribesTab.ATLAS) atlasRefreshRequest++
                 else current.webView?.reload() ?: run { generation++ }
             }) { Icon(Icons.Default.Refresh, "Reload") }
             Box {
-                IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, "More") }
+                OmniIconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, "More") }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(
                         text = { Text("Save both for offline") },
@@ -419,7 +423,7 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
                 Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(error, color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = { opened.remove(current.tab); generation++ }) { Text("Retry") }
+                    OmniButton(onClick = { opened.remove(current.tab); generation++ }, variant = OmniButtonVariant.Primary) { Text("Retry") }
                 }
             }
         }
@@ -435,12 +439,12 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
                     Text("Hub address. The tools are opened through its Gateway (login once in the page; the session is kept).",
                         style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(value = draft, onValueChange = { draft = it }, singleLine = true,
+                    OmniFormField(value = draft, onValueChange = { draft = it }, singleLine = true,
                         modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(12.dp))
                     Text("Offline cache: ${cache.sizeBytes() / (1024 * 1024)} MB (max ${WartribesOfflineCache.MAX_TOTAL_BYTES / (1024 * 1024)} MB)",
                         style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = {
+                    OmniButton(onClick = {
                         cache.clear()
                         atlasStore.clear()
                         selected = WartribesTab.DASHBOARD.ordinal
@@ -448,19 +452,19 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
                         showSettings = false
                         opened.remove(WartribesTab.DASHBOARD)
                         generation++
-                    }) { Text("Clear offline cache") }
+                    }, variant = OmniButtonVariant.Danger) { Text("Clear offline cache") }
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                OmniButton(onClick = {
                     val cleaned = draft.trim().trimEnd('/').ifBlank { DEFAULT_HUB }
                     prefs.edit().putString("hub_base", cleaned).apply()
                     hubBase = cleaned
                     showSettings = false
                     generation++
-                }) { Text("Save") }
+                }, variant = OmniButtonVariant.Primary) { Text("Save") }
             },
-            dismissButton = { TextButton(onClick = { showSettings = false }) { Text("Cancel") } }
+            dismissButton = { OmniButton(onClick = { showSettings = false }, variant = OmniButtonVariant.Ghost) { Text("Cancel") } }
         )
     }
 }
@@ -479,13 +483,13 @@ private fun StatusStrip(offline: Boolean, cachedAt: Long?, saveStatus: String?) 
         }
     }
     Row(
-        Modifier.fillMaxWidth().background(if (offline) Color(0xFF4A3412) else Color(0xFF1C2A3A))
+        Modifier.fillMaxWidth().background(if (offline) lerp(OmniColors.Surface, OmniColors.Warn, .18f) else OmniColors.Surface2)
             .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(if (offline) Color(0xFFE0A030) else Color(0xFF4CAF50)))
+        Box(Modifier.size(8.dp).clip(CircleShape).background(if (offline) OmniColors.Warn else OmniColors.Ok))
         Spacer(Modifier.width(8.dp))
-        Text(text, style = MaterialTheme.typography.labelSmall, color = Color(0xFFE6EDF5),
+        Text(text, style = MaterialTheme.typography.labelSmall, color = OmniColors.Text,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

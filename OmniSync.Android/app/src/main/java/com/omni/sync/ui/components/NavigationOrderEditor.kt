@@ -1,5 +1,7 @@
 package com.omni.sync.ui.components
 
+import omni.ui.OmniIconButton
+
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,12 +45,12 @@ fun NavigationOrderEditor(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text("Always visible", modifier = Modifier.weight(1f))
-        IconButton(
+        OmniIconButton(
             onClick = { onVisibleCountChange(visibleCount - 1) },
             enabled = visibleCount > 1
         ) { Icon(Icons.Default.Remove, contentDescription = "Show one fewer screen") }
         Text("$visibleCount / ${items.size}", style = MaterialTheme.typography.titleSmall)
-        IconButton(
+        OmniIconButton(
             onClick = { onVisibleCountChange(visibleCount + 1) },
             enabled = visibleCount < items.size
         ) { Icon(Icons.Default.Add, contentDescription = "Show one more screen") }

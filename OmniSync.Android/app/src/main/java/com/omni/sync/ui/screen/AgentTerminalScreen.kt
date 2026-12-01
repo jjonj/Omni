@@ -1,5 +1,8 @@
 package com.omni.sync.ui.screen
 
+import com.omni.sync.ui.components.OmniFormField
+import omni.ui.OmniIconButton
+
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -31,8 +34,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -110,7 +111,7 @@ fun AgentTerminalScreen(
             Modifier.fillMaxWidth().background(p.surfaceAlt).padding(end = 6.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = p.text) }
+            OmniIconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = p.text) }
             Column(Modifier.weight(1f)) {
                 Text(
                     session?.command ?: "Terminal",
@@ -127,7 +128,7 @@ fun AgentTerminalScreen(
             }
             ModeToggle(mode) { mode = it; saveMode(context, it) }
             if (session != null) {
-                IconButton(onClick = { client.stopSession() }) { Icon(Icons.Default.Stop, "Stop terminal", tint = p.red) }
+                OmniIconButton(onClick = { client.stopSession() }) { Icon(Icons.Default.Stop, "Stop terminal", tint = p.red) }
             }
         }
 
@@ -168,7 +169,7 @@ fun AgentTerminalScreen(
 
         // Phone-side input
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
+            OmniFormField(
                 value = input,
                 onValueChange = { input = it },
                 modifier = Modifier.weight(1f),
@@ -177,7 +178,7 @@ fun AgentTerminalScreen(
                 maxLines = 3,
                 enabled = session != null
             )
-            IconButton(
+            OmniIconButton(
                 enabled = canSend,
                 onClick = {
                     if (input.isEmpty()) client.sendKey("\r") else { client.sendText(input, appendEnter = true); input = "" }

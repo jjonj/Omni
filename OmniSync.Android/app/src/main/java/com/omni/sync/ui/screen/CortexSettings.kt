@@ -1,5 +1,11 @@
 package com.omni.sync.ui.screen
 
+import omni.ui.OmniColors
+
+import com.omni.sync.ui.components.OmniFormField
+import com.omni.sync.ui.components.OmniPanel
+import omni.ui.OmniIconButton
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -78,7 +84,7 @@ fun CortexTemplatesEditor(
                 SmallTopAppBar(
                     title = { Text("Edit Block Definitions") },
                     navigationIcon = {
-                        IconButton(onClick = onDismiss) {
+                        OmniIconButton(onClick = onDismiss) {
                             Icon(Icons.Default.Close, contentDescription = "Close")
                         }
                     },
@@ -176,7 +182,7 @@ fun CortexTemplatesEditor(
             onDismissRequest = { showAddTemplateDialog = false },
             title = { Text("New Template Name") },
             text = {
-                OutlinedTextField(
+                OmniFormField(
                     value = newTemplateName,
                     onValueChange = { newTemplateName = it },
                     singleLine = true
@@ -212,21 +218,20 @@ fun BlockEditorRow(
     onDelete: () -> Unit
 ) {
     val typeColors = mapOf(
-        "boot" to Color(0xFFE0E0E0),
-        "work" to Color(0xFFEF9A9A), // Red-ish
-        "rest" to Color(0xFFA5D6A7), // Green-ish
-        "flex" to Color(0xFF90CAF9), // Blue-ish
-        "league" to Color(0xFFCE93D8), // Purple-ish
-        "bed" to Color(0xFFB0BEC5),
-        "sleep" to Color(0xFF78909C),
-        "chaos" to Color(0xFFFFCC80) // Orange-ish
+        "boot" to OmniColors.Text,
+        "work" to OmniColors.Bad, // Red-ish
+        "rest" to OmniColors.Ok, // Green-ish
+        "flex" to OmniColors.Info, // Blue-ish
+        "league" to OmniColors.Categories[4], // Purple-ish
+        "bed" to OmniColors.Muted,
+        "sleep" to OmniColors.Faint,
+        "chaos" to OmniColors.Warn // Orange-ish
     )
     
     val types = listOf("boot", "work", "rest", "flex", "league", "bed", "sleep", "chaos")
     var expanded by remember { mutableStateOf(false) }
 
-    Card(
-        elevation = CardDefaults.cardElevation(2.dp)
+    OmniPanel(
     ) {
         Column(modifier = Modifier.padding(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -241,7 +246,7 @@ fun BlockEditorRow(
                 Spacer(Modifier.width(8.dp))
 
                 // Name
-                OutlinedTextField(
+                OmniFormField(
                     value = block.name,
                     onValueChange = { onUpdate(block.copy(name = it)) },
                     modifier = Modifier.weight(1f),
@@ -252,7 +257,7 @@ fun BlockEditorRow(
                 Spacer(Modifier.width(8.dp))
 
                 // Duration
-                OutlinedTextField(
+                OmniFormField(
                     value = block.dur.toString(),
                     onValueChange = { 
                         if (it.all { char -> char.isDigit() }) {
@@ -265,7 +270,7 @@ fun BlockEditorRow(
                     singleLine = true
                 )
                 
-                IconButton(onClick = onDelete) {
+                OmniIconButton(onClick = onDelete) {
                     Icon(Icons.Default.Delete, "Delete", tint = MaterialTheme.colorScheme.error)
                 }
             }

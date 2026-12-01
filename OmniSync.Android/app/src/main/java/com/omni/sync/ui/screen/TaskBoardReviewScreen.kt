@@ -1,5 +1,8 @@
 package com.omni.sync.ui.screen
 
+import com.omni.sync.ui.components.OmniFormField
+import com.omni.sync.ui.components.OmniPanel
+
 import android.graphics.BitmapFactory
 import android.content.Intent
 import android.content.Context
@@ -51,7 +54,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -59,7 +61,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -478,7 +479,7 @@ fun TaskBoardReviewScreen(onClose: () -> Unit, phoneWriter: TaskBoardPhoneClient
                 color = MaterialTheme.colorScheme.primary)
         }
         error?.let {
-            Card(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+            OmniPanel(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                 Text(it, color = MaterialTheme.colorScheme.onErrorContainer,
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
@@ -565,7 +566,7 @@ fun TaskBoardReviewScreen(onClose: () -> Unit, phoneWriter: TaskBoardPhoneClient
                                 modifier = Modifier.fillMaxWidth()) { Text(option) }
                         }
                     }
-                    OutlinedTextField(
+                    OmniFormField(
                         value = responseText, onValueChange = { responseText = it },
                         label = { Text(if (questionOptions.isNotEmpty() || isVerification)
                             "Note to AI (optional)" else "Your answer") },
@@ -720,7 +721,7 @@ fun TaskBoardReviewScreen(onClose: () -> Unit, phoneWriter: TaskBoardPhoneClient
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     ReviewBadge("${i + 1}", MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.onTertiary)
                     Spacer(Modifier.width(8.dp))
-                    OutlinedTextField(pinText, { pinText = it; pins[i] = pin.copy(note = it) },
+                    OmniFormField(pinText, { pinText = it; pins[i] = pin.copy(note = it) },
                         modifier = Modifier.weight(1f), singleLine = true, readOnly = !canAnswer,
                         label = { Text("Pin ${i + 1}" +
                             (if (artifacts.size > 1 && pinArtifactIdx >= 0) " · #${pinArtifactIdx + 1}" else "") +
@@ -729,7 +730,7 @@ fun TaskBoardReviewScreen(onClose: () -> Unit, phoneWriter: TaskBoardPhoneClient
                         variant = OmniButtonVariant.Ghost) { Text("×", style = MaterialTheme.typography.titleMedium) }
                 }
             }
-            OutlinedTextField(value = note, onValueChange = { note = it },
+            OmniFormField(value = note, onValueChange = { note = it },
                 modifier = Modifier.fillMaxWidth(), minLines = 2, label = { Text("Overall note") },
                 readOnly = !canAnswer)
             if (canAnswer) {
@@ -846,7 +847,7 @@ private fun ReviewCandidateChip(
 ) {
     val marked = chosen || rank != null
     val shape = MaterialTheme.shapes.small
-    Card(onClick = onClick, shape = shape,
+    OmniPanel(onClick = onClick, shape = shape,
         modifier = Modifier.widthIn(min = 72.dp, max = 160.dp).heightIn(min = 48.dp)
             .border(if (focused) 2.dp else 1.dp,
                 if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, shape),
@@ -879,7 +880,7 @@ private fun ReviewQueueCard(item: MobileInboxItem, isSelected: Boolean, onClick:
         item.review?.mode == "rank" -> TaskBoardColors.blue
         else -> TaskBoardColors.orange
     }
-    Card(onClick = onClick,
+    OmniPanel(onClick = onClick,
         modifier = Modifier.fillMaxWidth()
             .border(1.dp, accent.copy(alpha = if (isSelected) .8f else .35f),
                 RoundedCornerShape(7.dp)),
@@ -919,7 +920,7 @@ private fun ReviewQueueCard(item: MobileInboxItem, isSelected: Boolean, onClick:
 
 @Composable
 private fun ReviewStageHeader(review: MobileReview, canAnswer: Boolean) {
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
+    OmniPanel(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

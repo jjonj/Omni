@@ -1,5 +1,8 @@
 package com.omni.sync.ui.components
 
+import com.omni.sync.ui.components.OmniPanel
+import omni.ui.OmniIconButton
+
 import omni.ui.OmniSwitch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,12 +29,11 @@ fun ReaderSettingsOverlay(
     onThemeChange: (ReaderTheme) -> Unit,
     onClose: () -> Unit
 ) {
-    Card(
+    OmniPanel(
         modifier = Modifier
             .fillMaxWidth()
             .padding(16.dp),
         shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
     ) {
         Column(
             modifier = Modifier
@@ -44,7 +46,7 @@ fun ReaderSettingsOverlay(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Reader Settings", style = MaterialTheme.typography.titleLarge)
-                IconButton(onClick = onClose) {
+                OmniIconButton(onClick = onClose) {
                     Icon(Icons.Default.Close, contentDescription = "Close")
                 }
             }

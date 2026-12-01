@@ -4,7 +4,8 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import omni.ui.OmniColors
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.speech.RecognitionListener
@@ -67,21 +68,22 @@ class VoiceShortcutActivity : ComponentActivity(), RecognitionListener {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(14), dp(18), dp(14))
             background = GradientDrawable().apply {
-                setColor(Color.rgb(28, 31, 39))
-                cornerRadii = floatArrayOf(dp(18).toFloat(), dp(18).toFloat(), dp(18).toFloat(), dp(18).toFloat(), 0f, 0f, 0f, 0f)
+                setColor(OmniColors.Surface.toArgb())
+                setStroke(dp(1), OmniColors.Border.toArgb())
+                cornerRadii = floatArrayOf(dp(12).toFloat(), dp(12).toFloat(), dp(12).toFloat(), dp(12).toFloat(), 0f, 0f, 0f, 0f)
             }
         }
         val title = TextView(this).apply {
             text = if (mode == SignalRClient.VoiceMode.TYPE) "Voice to PC" else "Ask Jarvis"
             textSize = 18f
-            setTextColor(Color.WHITE)
+            setTextColor(OmniColors.Text.toArgb())
         }
         panel.addView(title)
 
         status = TextView(this).apply {
             text = "Preparing microphone…"
             textSize = 14f
-            setTextColor(Color.rgb(199, 205, 222))
+            setTextColor(OmniColors.Muted.toArgb())
             setPadding(0, dp(8), 0, dp(5))
         }
         panel.addView(status)
@@ -89,7 +91,7 @@ class VoiceShortcutActivity : ComponentActivity(), RecognitionListener {
         preview = TextView(this).apply {
             text = ""
             textSize = 16f
-            setTextColor(Color.WHITE)
+            setTextColor(OmniColors.Text.toArgb())
             maxLines = 4
         }
         panel.addView(preview)
@@ -101,6 +103,10 @@ class VoiceShortcutActivity : ComponentActivity(), RecognitionListener {
         }
         retry = Button(this).apply {
             text = "Retry"
+            backgroundTintList = android.content.res.ColorStateList.valueOf(OmniColors.Accent.toArgb())
+            setTextColor(OmniColors.OnAccent.toArgb())
+            minHeight = dp(44)
+            isAllCaps = false
             visibility = android.view.View.GONE
             setOnClickListener {
                 if (!sending) {
@@ -111,6 +117,10 @@ class VoiceShortcutActivity : ComponentActivity(), RecognitionListener {
         controls.addView(retry)
         val cancel = Button(this).apply {
             text = "Close"
+            backgroundTintList = android.content.res.ColorStateList.valueOf(OmniColors.Surface3.toArgb())
+            setTextColor(OmniColors.Text.toArgb())
+            minHeight = dp(44)
+            isAllCaps = false
             setOnClickListener { finish() }
         }
         controls.addView(cancel)
