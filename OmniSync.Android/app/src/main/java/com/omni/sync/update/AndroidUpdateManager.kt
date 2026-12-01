@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
+import java.io.IOException
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -77,6 +79,7 @@ class AndroidUpdateManager(private val context: Context) {
     @Volatile
     private var activeInstall: ActiveInstall? = null
 
+    @Synchronized
     fun deployLatest(
         requestId: String,
         hubUrl: String,
@@ -88,14 +91,14 @@ class AndroidUpdateManager(private val context: Context) {
             return
         }
 
+        _state.value = AndroidUpdateState(
+            phase = AndroidUpdatePhase.CHECKING,
+            message = "Hub requested an Android deployment..."
+        )
         scope.launch {
             val baseUrl = hubUrl.substringBefore("/signalrhub").trimEnd('/')
             Log.i(TAG, "[$requestId] Native deployment started; base URL=$baseUrl")
             onStatus("checking", "Checking the active Hub for the published APK.")
-            _state.value = AndroidUpdateState(
-                phase = AndroidUpdatePhase.CHECKING,
-                message = "Hub requested an Android deployment..."
-            )
             try {
                 val info = requestMetadata(baseUrl, apiKey)
                 val installedSha256 = sha256(File(context.applicationInfo.sourceDir))
@@ -162,8 +165,10 @@ class AndroidUpdateManager(private val context: Context) {
         }
     }
 
+    @Synchronized
     fun continuePendingDeploymentIfPermitted() {
         val deployment = pendingDeployment ?: return
+        if (isBusyWithUpdate()) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !context.packageManager.canRequestPackageInstalls()
         ) {
@@ -172,6 +177,7 @@ class AndroidUpdateManager(private val context: Context) {
         }
 
         pendingDeployment = null
+        _state.value = AndroidUpdateState(phase = AndroidUpdatePhase.DOWNLOADING, update = deployment.info)
         Log.i(TAG, "[${deployment.requestId}] Install permission granted; resuming deployment.")
         deployment.onStatus("permission_granted", "Install permission granted; resuming deployment.")
         scope.launch {
@@ -193,7 +199,9 @@ class AndroidUpdateManager(private val context: Context) {
     private suspend fun installDeployment(deployment: PendingDeployment) {
         Log.i(TAG, "[${deployment.requestId}] Downloading APK from ${deployment.baseUrl}.")
         deployment.onStatus("downloading", "Downloading the APK from the active Hub connection.")
-        val apk = downloadApk(deployment.baseUrl, deployment.apiKey, deployment.info)
+        val apk = downloadApk(deployment.baseUrl, deployment.apiKey, deployment.info) { message ->
+            deployment.onStatus("downloading", message)
+        }
         Log.i(TAG, "[${deployment.requestId}] Download complete; validating APK.")
         validateApk(apk, deployment.info)
         deployment.onStatus("validated", "APK hash, package, version, and signer are valid.")
@@ -204,17 +212,15 @@ class AndroidUpdateManager(private val context: Context) {
         deployment.onStatus("installer_started", "Android PackageInstaller accepted the APK.")
     }
 
+    @Synchronized
     fun checkForUpdate(hubUrl: String, apiKey: String) {
-        if (_state.value.phase == AndroidUpdatePhase.CHECKING ||
-            _state.value.phase == AndroidUpdatePhase.DOWNLOADING ||
-            _state.value.phase == AndroidUpdatePhase.INSTALLING
-        ) return
+        if (isBusyWithUpdate()) return
 
+        _state.value = AndroidUpdateState(
+            phase = AndroidUpdatePhase.CHECKING,
+            message = "Checking the hub for a new build..."
+        )
         scope.launch {
-            _state.value = AndroidUpdateState(
-                phase = AndroidUpdatePhase.CHECKING,
-                message = "Checking the hub for a new build..."
-            )
             try {
                 val baseUrl = hubUrl.substringBefore("/signalrhub").trimEnd('/')
                 val info = requestMetadata(baseUrl, apiKey)
@@ -248,7 +254,9 @@ class AndroidUpdateManager(private val context: Context) {
         }
     }
 
+    @Synchronized
     fun installAvailableUpdate(hubUrl: String, apiKey: String) {
+        if (isBusyWithUpdate()) return
         val info = _state.value.update ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             !context.packageManager.canRequestPackageInstalls()
@@ -262,6 +270,8 @@ class AndroidUpdateManager(private val context: Context) {
             return
         }
 
+        pendingDeployment = null
+        _state.value = AndroidUpdateState(phase = AndroidUpdatePhase.DOWNLOADING, update = info)
         scope.launch {
             try {
                 val baseUrl = hubUrl.substringBefore("/signalrhub").trimEnd('/')
@@ -320,53 +330,132 @@ class AndroidUpdateManager(private val context: Context) {
         }
     }
 
-    private fun downloadApk(
+    private suspend fun downloadApk(
         baseUrl: String,
         apiKey: String,
-        info: AndroidUpdateInfo
+        info: AndroidUpdateInfo,
+        onRetry: (String) -> Unit = {}
     ): File {
-        Log.d(TAG, "Downloading Android update from $baseUrl${info.downloadPath}.")
-        _state.value = AndroidUpdateState(
-            phase = AndroidUpdatePhase.DOWNLOADING,
-            message = "Downloading Android update...",
-            progressPercent = 0,
-            update = info
-        )
-        val connection = openConnection("$baseUrl${info.downloadPath}", apiKey)
+        require(info.size > 0 && info.sha256.matches(Regex("[a-fA-F0-9]{64}"))) {
+            "Invalid APK metadata. Check for updates again."
+        }
         val updateDirectory = File(context.cacheDir, "apk-updates").apply { mkdirs() }
-        val temporaryApk = File(updateDirectory, "omnisync-update.apk.part")
+        // A partial download belongs to exactly one published hash. Never append a different build.
+        val temporaryApk = File(updateDirectory, "${info.sha256.lowercase()}.apk.part")
         val finalApk = File(updateDirectory, "omnisync-update.apk")
+        updateDirectory.listFiles()?.filter { it.name.endsWith(".apk.part") && it != temporaryApk }
+            ?.forEach { it.delete() }
+        if (temporaryApk.length() > info.size) temporaryApk.delete()
 
-        try {
-            ensureSuccess(connection, "download the update")
-            val expectedSize = connection.contentLengthLong.takeIf { it > 0 } ?: info.size
-            connection.inputStream.use { input ->
-                temporaryApk.outputStream().use { output ->
-                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                    var downloaded = 0L
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        output.write(buffer, 0, count)
-                        downloaded += count
-                        val percent = if (expectedSize > 0) {
-                            ((downloaded * 100) / expectedSize).toInt().coerceIn(0, 100)
-                        } else null
-                        _state.value = AndroidUpdateState(
-                            phase = AndroidUpdatePhase.DOWNLOADING,
-                            message = "Downloading Android update...",
-                            progressPercent = percent,
-                            update = info
-                        )
+        fun progress(message: String) {
+            _state.value = AndroidUpdateState(
+                phase = AndroidUpdatePhase.DOWNLOADING,
+                message = message,
+                progressPercent = ((temporaryApk.length() * 100) / info.size).toInt().coerceIn(0, 100),
+                update = info
+            )
+        }
+
+        var failures = 0
+        var restartedAfterMismatch = false
+        while (true) {
+            val offset = temporaryApk.length()
+            progress(if (offset > 0) "Resuming Android update..." else "Downloading Android update...")
+            if (offset < info.size) {
+                try {
+                    downloadRemaining(baseUrl, apiKey, info, temporaryApk, offset) {
+                        progress("Downloading Android update...")
                     }
+                } catch (error: IOException) {
+                    failures++
+                    if (failures > MAX_DOWNLOAD_RETRIES) {
+                        throw IOException("Update interrupted. Progress saved; check for updates and install again to resume.", error)
+                    }
+                    val waitSeconds = 1 shl (failures - 1)
+                    val message = "Download interrupted at ${formatSize(temporaryApk.length())}; retrying in ${waitSeconds}s ($failures/$MAX_DOWNLOAD_RETRIES)."
+                    Log.w(TAG, message, error)
+                    progress(message)
+                    onRetry(message)
+                    delay(waitSeconds * 1000L)
+                    continue
                 }
+            }
+
+            // A new build may have replaced the server file during an interrupted transfer.
+            // Verify before reuse/finalization; retry from scratch once if a partial was stale.
+            if (!sha256(temporaryApk).equals(info.sha256, ignoreCase = true)) {
+                temporaryApk.delete()
+                if (offset > 0 && !restartedAfterMismatch) {
+                    restartedAfterMismatch = true
+                    Log.w(TAG, "Resumed APK hash mismatch; restarting once.")
+                    continue
+                }
+                throw IllegalStateException("APK changed or is corrupt. Check for updates again.")
             }
             if (finalApk.exists()) finalApk.delete()
             if (!temporaryApk.renameTo(finalApk)) {
                 throw IllegalStateException("Could not finalize the downloaded APK.")
             }
-            Log.i(TAG, "Downloaded ${finalApk.length()} bytes to ${finalApk.absolutePath}.")
+            Log.i(TAG, "Downloaded ${finalApk.length()} bytes.")
             return finalApk
+        }
+    }
+
+    private fun downloadRemaining(
+        baseUrl: String,
+        apiKey: String,
+        info: AndroidUpdateInfo,
+        file: File,
+        offset: Long,
+        onProgress: () -> Unit
+    ) {
+        val connection = openConnection("$baseUrl${info.downloadPath}", apiKey)
+        connection.setRequestProperty("Accept-Encoding", "identity")
+        if (offset > 0) connection.setRequestProperty("Range", "bytes=$offset-")
+        try {
+            val status = connection.responseCode
+            if (status == 408 || status == 429 || status in 500..599) {
+                throw IOException("Temporary HTTP $status while downloading APK.")
+            }
+            if (status == 416) {
+                file.delete()
+                throw IllegalStateException("APK size changed. Check for updates again.")
+            }
+            val append = when (status) {
+                HttpURLConnection.HTTP_PARTIAL -> {
+                    val expected = "bytes $offset-${info.size - 1}/${info.size}"
+                    if (connection.getHeaderField("Content-Range") != expected) {
+                        file.delete()
+                        throw IllegalStateException("APK range changed. Check for updates again.")
+                    }
+                    true
+                }
+                HttpURLConnection.HTTP_OK -> false // A server ignoring Range must replace, not append.
+                else -> throw IllegalStateException("Could not download the update: HTTP $status.")
+            }
+            val start = if (append) offset else 0L
+            val contentLength = connection.contentLengthLong
+            if (contentLength >= 0 && contentLength != info.size - start) {
+                file.delete()
+                throw IllegalStateException("APK size changed. Check for updates again.")
+            }
+            FileOutputStream(file, append).use { output ->
+                connection.inputStream.use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    var downloaded = start
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        if (count.toLong() > info.size - downloaded) {
+                            throw IllegalStateException("APK exceeded its advertised size. Check for updates again.")
+                        }
+                        output.write(buffer, 0, count)
+                        downloaded += count
+                        onProgress()
+                    }
+                    if (downloaded != info.size) throw IOException("Incomplete APK transfer.")
+                }
+            }
         } finally {
             connection.disconnect()
         }
@@ -602,5 +691,6 @@ class AndroidUpdateManager(private val context: Context) {
     companion object {
         private const val TAG = "AndroidUpdateManager"
         private const val STALE_INSTALL_TIMEOUT_MS = 120_000L
+        private const val MAX_DOWNLOAD_RETRIES = 5
     }
 }
