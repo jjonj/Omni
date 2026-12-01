@@ -20,6 +20,8 @@ import kotlinx.coroutines.launch
 import com.google.gson.JsonObject
 import java.io.File
 import java.util.UUID
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
 
 /** Delegates to Android AI's existing authenticated T3 provider; never spawns. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -163,11 +165,12 @@ internal fun TaskBoardAgentSheet(
                     ?.asString ?: "Agent") + " · " + (liveActivity ?: "Activity not verified"),
                     style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(enabled = details != null, onClick = {
+                    OmniButton(enabled = details != null, onClick = {
                         val exactId = details?.get("id")?.takeUnless { it.isJsonNull }?.asString ?: uuid!!
                         onOpenAgent(exactId); onDismiss()
-                    }) { Text("Open exact agent") }
-                    OutlinedButton(onClick = { refresh() }) { Text("Refresh") }
+                    },
+                        variant = OmniButtonVariant.Primary) { Text("Open exact agent") }
+                    OmniButton(onClick = { refresh() }) { Text("Refresh") }
                 }
                 if (details == null) {
                     Text("Agent controls are unavailable until T3 verifies this task's linked session. No unrelated session will be started.")
@@ -188,19 +191,19 @@ internal fun TaskBoardAgentSheet(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("idle" to "Keep running", "periodic" to "Periodic",
                         "startup" to "On startup").forEach { (mode, label) ->
-                        OutlinedButton(enabled = !busy, onClick = { setMode(mode) }) { Text(label) }
+                        OmniButton(enabled = !busy, onClick = { setMode(mode) }) { Text(label) }
                     }
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (caffy != null) OutlinedButton(enabled = !busy,
+                    if (caffy != null) OmniButton(enabled = !busy,
                         onClick = { control(if (field("paused") == "true") "caffy_resume" else "caffy_pause") }) {
                         Text(if (field("paused") == "true") "Resume" else "Pause")
                     }
-                    OutlinedButton(enabled = !busy, onClick = { control("caffy_wake") }) { Text("Wake") }
-                    if (caffy != null) OutlinedButton(enabled = !busy,
+                    OmniButton(enabled = !busy, onClick = { control("caffy_wake") }) { Text("Wake") }
+                    if (caffy != null) OmniButton(enabled = !busy,
                         onClick = { control("caffy_stop") }) { Text("Stop") }
-                    OutlinedButton(enabled = !busy, onClick = {
+                    OmniButton(enabled = !busy, onClick = {
                         control("caffy_startup", mapOf("value" to (field("startup") != "true")))
                     }) { Text("Toggle startup") }
                 }
@@ -212,33 +215,33 @@ internal fun TaskBoardAgentSheet(
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(enabled = !busy, onClick = {
+                    OmniButton(enabled = !busy, onClick = {
                         val n = positive(beginMinutes,1,129_600)
                         if (n == null) error = "Start delay invalid."
                         else control("caffy_begin", mapOf("beginAt" to
                             System.currentTimeMillis() + n * 60_000L,
                             "prompt" to beginPrompt.ifBlank { null }))
                     }) { Text("Schedule begin") }
-                    OutlinedButton(enabled = !busy,
+                    OmniButton(enabled = !busy,
                         onClick = { control("caffy_cancel_begin") }) { Text("Cancel begin") }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedTextField(rebootTime, { rebootTime = it.filter(Char::isDigit).take(6) },
                         Modifier.weight(1f), label = { Text("Reboot min") }, singleLine = true)
-                    OutlinedButton(enabled = !busy, onClick = {
+                    OmniButton(enabled = !busy, onClick = {
                         val n = positive(rebootTime,1,525_600)
                         if(n == null) error = "Reboot minutes invalid."
                         else control("caffy_reboot", mapOf("value" to n))
                     }) { Text("Set") }
                     OutlinedTextField(rebootRuns, { rebootRuns = it.filter(Char::isDigit).take(5) },
                         Modifier.weight(1f), label = { Text("Runs") }, singleLine = true)
-                    OutlinedButton(enabled = !busy, onClick = {
+                    OmniButton(enabled = !busy, onClick = {
                         val n = positive(rebootRuns,1,10_000)
                         if(n == null) error = "Reboot runs invalid."
                         else control("caffy_reboot", mapOf("runs" to n))
                     }) { Text("Set") }
                 }
-                OutlinedButton(enabled = !busy, onClick = {
+                OmniButton(enabled = !busy, onClick = {
                     control("caffy_reboot", mapOf("value" to null))
                 }) { Text("Disable auto-reboot") }
                 HorizontalDivider()
@@ -250,14 +253,14 @@ internal fun TaskBoardAgentSheet(
                     Text(req.message)
                     Row(Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(enabled = !busy, onClick = {
+                        OmniButton(enabled = !busy, onClick = {
                             control("attention_open", mapOf("requestId" to req.id),
                                 after = { onOpenAgent(uuid!!); onDismiss() })
                         }) { Text("Ack & open") }
-                        OutlinedButton(enabled = !busy, onClick = {
+                        OmniButton(enabled = !busy, onClick = {
                             control("attention_snooze", mapOf("requestId" to req.id,"minutes" to 15))
                         }) { Text("15m") }
-                        OutlinedButton(enabled = !busy, onClick = {
+                        OmniButton(enabled = !busy, onClick = {
                             control("attention_dismiss", mapOf("requestId" to req.id))
                         }) { Text("Dismiss") }
                     }
@@ -275,7 +278,7 @@ internal fun TaskBoardAgentSheet(
                             label = { Text(value) })
                     }
                 }
-                if (pending == null) Button(enabled = !busy && details != null && prepFocus.isNotBlank(), onClick = {
+                if (pending == null) OmniButton(enabled = !busy && details != null && prepFocus.isNotBlank(), onClick = {
                     val id = UUID.randomUUID().toString()
                     if (!prefs.edit().putString(prepKey,id).commit())
                         error = "Could not persist request ID; nothing sent."
@@ -291,15 +294,16 @@ internal fun TaskBoardAgentSheet(
                             "taskRef" to mapOf("board" to boardPath, "id" to task.id),
                             "autoHandoff" to false, "createTaskboardTask" to false))
                     }
-                }) { Text("Request task Prepfile") }
+                },
+                    variant = OmniButtonVariant.Primary) { Text("Request task Prepfile") }
                 else {
                     Text("Existing request: " + pending + ". Never create a duplicate on timeout.")
                     Text("PC job: " + (job?.get("state")?.asString ?: "unconfirmed"))
                     job?.get("outputPath")?.takeUnless { it.isJsonNull }?.asString?.let {
                         Text("Output: " + it)
                     }
-                    OutlinedButton(onClick = { refresh() }) { Text("Reconcile PC status") }
-                    OutlinedButton(enabled = !busy, onClick = {
+                    OmniButton(onClick = { refresh() }) { Text("Reconcile PC status") }
+                    OmniButton(enabled = !busy, onClick = {
                         prefs.edit().remove(prepKey).commit()
                         pending = null
                     }) { Text("New request (verify previous first)") }

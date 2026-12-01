@@ -20,6 +20,8 @@ import kotlinx.coroutines.delay
 import java.text.DateFormat
 import java.util.Calendar
 import java.util.Date
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
 
 /**
  * Phone-owned Wake-on-LAN schedule editor. Hub/agent-created entries appear
@@ -105,11 +107,11 @@ fun WakeScheduleCard(mainViewModel: MainViewModel, signalRClient: SignalRClient)
                 style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = {
+                OmniButton(onClick = {
                     mainViewModel.sendWakeOnLan(config.wakeOnLanMac)
                     Toast.makeText(context, "Sending Wake-on-LAN", Toast.LENGTH_SHORT).show()
                 }) { Text("Wake now") }
-                Button(onClick = { pickDateTime() }) { Text("Pick date & time") }
+                OmniButton(onClick = { pickDateTime() }, variant = OmniButtonVariant.Primary) { Text("Pick date & time") }
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -143,9 +145,9 @@ fun WakeScheduleCard(mainViewModel: MainViewModel, signalRClient: SignalRClient)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         if (run.origin != "hub") {
-                            TextButton(onClick = { pickDateTime(run) }) { Text("Edit") }
+                            OmniButton(onClick = { pickDateTime(run) }, variant = OmniButtonVariant.Ghost) { Text("Edit") }
                         }
-                        TextButton(onClick = { confirmCancel = run }) { Text("Cancel") }
+                        OmniButton(onClick = { confirmCancel = run }, variant = OmniButtonVariant.Ghost) { Text("Cancel") }
                     }
                 }
             }
@@ -162,7 +164,7 @@ fun WakeScheduleCard(mainViewModel: MainViewModel, signalRClient: SignalRClient)
             title = { Text("Cancel scheduled PC wake?") },
             text = { Text(DateFormat.getDateTimeInstance().format(Date(run.runAtMillis))) },
             confirmButton = {
-                TextButton(onClick = {
+                OmniButton(onClick = {
                     if (AssistantScheduleStore.cancel(context, run.runId)) {
                         if (run.origin == "hub") {
                             signalRClient.reportAssistantRunResult(
@@ -173,10 +175,11 @@ fun WakeScheduleCard(mainViewModel: MainViewModel, signalRClient: SignalRClient)
                     }
                     refresh()
                     confirmCancel = null
-                }) { Text("Cancel wake") }
+                },
+                    variant = OmniButtonVariant.Primary) { Text("Cancel wake") }
             },
             dismissButton = {
-                TextButton(onClick = { confirmCancel = null }) { Text("Keep") }
+                OmniButton(onClick = { confirmCancel = null }, variant = OmniButtonVariant.Ghost) { Text("Keep") }
             }
         )
     }

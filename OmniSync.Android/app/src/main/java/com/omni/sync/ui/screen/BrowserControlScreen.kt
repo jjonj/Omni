@@ -1,5 +1,6 @@
 package com.omni.sync.ui.screen
 
+import omni.ui.OmniSwitch
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -150,7 +151,7 @@ fun BrowserControlScreen(
             horizontalArrangement = Arrangement.End
         ) {
             Text("New Tab", style = MaterialTheme.typography.bodySmall)
-            Switch(
+            OmniSwitch(
                 checked = openInNewTab,
                 onCheckedChange = { viewModel.toggleNewTab(it) },
                 modifier = Modifier.graphicsLayer(scaleX = 0.7f, scaleY = 0.7f)

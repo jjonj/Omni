@@ -105,6 +105,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.Base64
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
 
 // Phone-local deferral, scoped to the current request rather than future rounds.
 private fun MobileInboxItem.requestKey(): String = JSONArray().apply {
@@ -136,11 +138,11 @@ private fun InboxDeferActions(enabled: Boolean, onSkip: () -> Unit, onSnooze: (L
     var menuOpen by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        OutlinedButton(onClick = onSkip, enabled = enabled, modifier = Modifier.weight(1f)) {
+        OmniButton(onClick = onSkip, enabled = enabled, modifier = Modifier.weight(1f)) {
             Text("Skip")
         }
         Box(Modifier.weight(1f)) {
-            OutlinedButton(onClick = { menuOpen = true }, enabled = enabled,
+            OmniButton(onClick = { menuOpen = true }, enabled = enabled,
                 modifier = Modifier.fillMaxWidth()) { Text("Snooze") }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 listOf("1 hour" to 3_600_000L, "24 hours" to 86_400_000L,
@@ -459,7 +461,7 @@ fun TaskBoardReviewScreen(onClose: () -> Unit, phoneWriter: TaskBoardPhoneClient
         // Concise heading: back, title + open count, queue toggle, refresh.
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onClose) { Text("← Board", maxLines = 1) }
+            OmniButton(onClick = onClose, variant = OmniButtonVariant.Ghost) { Text("← Board", maxLines = 1) }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Inbox", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(if (openCount == 1) "1 open" else "$openCount open",
@@ -468,7 +470,7 @@ fun TaskBoardReviewScreen(onClose: () -> Unit, phoneWriter: TaskBoardPhoneClient
             }
             FilterChip(selected = queueOpen || selectedItem == null, onClick = { queueOpen = !queueOpen },
                 label = { Text(if (queueOpen) "Review" else "Queue · $openCount", maxLines = 1) })
-            TextButton(onClick = { refresh() }) { Text("↻", style = MaterialTheme.typography.titleMedium) }
+            OmniButton(onClick = { refresh() }, variant = OmniButtonVariant.Ghost) { Text("↻", style = MaterialTheme.typography.titleMedium) }
         }
         reviewNotice?.let { message ->
             Text(message, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -557,14 +559,10 @@ fun TaskBoardReviewScreen(onClose: () -> Unit, phoneWriter: TaskBoardPhoneClient
                     if (questionOptions.isNotEmpty() && !isVerification) {
                         Text("Choose an answer", style = MaterialTheme.typography.labelLarge)
                         questionOptions.forEach { option ->
-                            OutlinedButton(
+                            OmniButton(
                                 onClick = { responseChoice = option },
                                 enabled = live && !saving,
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = if (responseChoice == option)
-                                    ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-                                else ButtonDefaults.outlinedButtonColors()
-                            ) { Text(option) }
+                                modifier = Modifier.fillMaxWidth()) { Text(option) }
                         }
                     }
                     OutlinedTextField(
@@ -576,18 +574,18 @@ fun TaskBoardReviewScreen(onClose: () -> Unit, phoneWriter: TaskBoardPhoneClient
                     )
                     if (isVerification) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { respondToQuestion(finish = true) },
+                            OmniButton(onClick = { respondToQuestion(finish = true) },
                                 enabled = live && !saving) { Text("Done") }
-                            OutlinedButton(onClick = { respondToQuestion(reopen = true) },
+                            OmniButton(onClick = { respondToQuestion(reopen = true) },
                                 enabled = live && !saving) { Text("Needs changes") }
                         }
                     } else {
-                        Button(onClick = { respondToQuestion() },
+                        OmniButton(onClick = { respondToQuestion() },
                             enabled = live && !saving &&
                                 (responseChoice != null || responseText.isNotBlank())) {
                             Text(if (saving) "Saving…" else "Submit answer")
                         }
-                        OutlinedButton(onClick = { respondToQuestion(finish = true) },
+                        OmniButton(onClick = { respondToQuestion(finish = true) },
                             enabled = live && !saving) {
                             Text(if (selectedItem.question != null) "Done · keep current" else "Mark done")
                         }
@@ -595,13 +593,13 @@ fun TaskBoardReviewScreen(onClose: () -> Unit, phoneWriter: TaskBoardPhoneClient
                     val details = taskDetails?.takeIf { it.id == selectedItem.taskId }
                     if (selectedItem.question != null && details != null &&
                         details.description.isNotBlank()) {
-                        TextButton(onClick = { contextExpanded = !contextExpanded }) {
+                        OmniButton(onClick = { contextExpanded = !contextExpanded }, variant = OmniButtonVariant.Ghost) {
                             Text(if (contextExpanded) "Hide task context" else "Show task context")
                         }
                         if (contextExpanded) Text(details.description,
                             style = MaterialTheme.typography.bodySmall)
                     }
-                    TextButton(onClick = { onOpenTask(selectedItem) }) { Text("Full task details") }
+                    OmniButton(onClick = { onOpenTask(selectedItem) }, variant = OmniButtonVariant.Ghost) { Text("Full task details") }
                 }
             }
             if (!selectedItem.historical) {
@@ -655,13 +653,13 @@ fun TaskBoardReviewScreen(onClose: () -> Unit, phoneWriter: TaskBoardPhoneClient
                             it.isFile && it.extension.lowercase() in setOf("mp4", "webm")
                         } == true
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (playableVideo) OutlinedButton(onClick = {
+                        if (playableVideo) OmniButton(onClick = {
                             videoPosition = videoView?.currentPosition?.coerceAtLeast(0)?.div(1000.0) ?: videoPosition
                             videoView?.pause()
                             fullscreenVideo = true
                             playbackError = null
                         }) { Text("Full-screen video") }
-                        OutlinedButton(onClick = {
+                        OmniButton(onClick = {
                             val board = review.project.root.parentFile?.name.orEmpty()
                             val remote = "https://hub.rancorous.online/gateway/tools/taskboard-review-media/review/" +
                                 Uri.encode(board) + "/" + Uri.encode(review.taskId)
@@ -689,9 +687,9 @@ fun TaskBoardReviewScreen(onClose: () -> Unit, phoneWriter: TaskBoardPhoneClient
                     val buttonText = if (review.mode == "pick") {
                         if (choice == id) "Selected ✓" else "Choose $label"
                     } else if (id in ranking) "Rank #${ranking.indexOf(id) + 1} · tap to remove" else "Add to ranking"
-                    if (active) FilledTonalButton(onClick = { selectVariant(focusedArtifact) }, enabled = canAnswer,
+                    if (active) OmniButton(onClick = { selectVariant(focusedArtifact) }, enabled = canAnswer,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) { Text(buttonText, maxLines = 1) }
-                    else OutlinedButton(onClick = { selectVariant(focusedArtifact) }, enabled = canAnswer,
+                    else OmniButton(onClick = { selectVariant(focusedArtifact) }, enabled = canAnswer,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) { Text(buttonText, maxLines = 1) }
                 }
                 // Horizontal candidate selector strip: tap to focus a candidate on the stage.
@@ -727,8 +725,8 @@ fun TaskBoardReviewScreen(onClose: () -> Unit, phoneWriter: TaskBoardPhoneClient
                         label = { Text("Pin ${i + 1}" +
                             (if (artifacts.size > 1 && pinArtifactIdx >= 0) " · #${pinArtifactIdx + 1}" else "") +
                             (pin.timestamp?.let { " · %.1fs".format(it) } ?: ""), maxLines = 1) })
-                    TextButton(onClick = { pins.removeAt(i) }, enabled = canAnswer, modifier = Modifier.size(48.dp),
-                        contentPadding = PaddingValues(0.dp)) { Text("×", style = MaterialTheme.typography.titleMedium) }
+                    OmniButton(onClick = { pins.removeAt(i) }, enabled = canAnswer, modifier = Modifier.size(48.dp),
+                        variant = OmniButtonVariant.Ghost) { Text("×", style = MaterialTheme.typography.titleMedium) }
                 }
             }
             OutlinedTextField(value = note, onValueChange = { note = it },
@@ -736,7 +734,7 @@ fun TaskBoardReviewScreen(onClose: () -> Unit, phoneWriter: TaskBoardPhoneClient
                 readOnly = !canAnswer)
             if (canAnswer) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = { gallery.launch("image/*") }, enabled = !saving && reviewImages.size < 10) {
+                    OmniButton(onClick = { gallery.launch("image/*") }, enabled = !saving && reviewImages.size < 10) {
                         Text("Add images")
                     }
                     if (reviewImages.isNotEmpty()) {
@@ -755,7 +753,7 @@ fun TaskBoardReviewScreen(onClose: () -> Unit, phoneWriter: TaskBoardPhoneClient
                             contentScale = ContentScale.Crop)
                         Text(attachment.name, Modifier.weight(1f).padding(start = 8.dp),
                             style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = { reviewImages.removeAt(index) }, enabled = !saving) { Text("Remove") }
+                        OmniButton(onClick = { reviewImages.removeAt(index) }, enabled = !saving, variant = OmniButtonVariant.Ghost) { Text("Remove") }
                     }
                 }
             }
@@ -771,7 +769,7 @@ fun TaskBoardReviewScreen(onClose: () -> Unit, phoneWriter: TaskBoardPhoneClient
                             Text(focusedArtifact.optString("label", "Video"), color = Color.White,
                                 modifier = Modifier.weight(1f), maxLines = 1,
                                 overflow = TextOverflow.Ellipsis)
-                            TextButton(onClick = { fullscreenVideo = false }) {
+                            OmniButton(onClick = { fullscreenVideo = false }, variant = OmniButtonVariant.Ghost) {
                                 Text("Close", color = Color.White)
                             }
                         }
@@ -815,7 +813,7 @@ fun TaskBoardReviewScreen(onClose: () -> Unit, phoneWriter: TaskBoardPhoneClient
             Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = { resolve(when (review.mode) {
+                OmniButton(onClick = { resolve(when (review.mode) {
                     "pick" -> "picked"
                     "approve" -> "approved"
                     "rank" -> "ranked"
@@ -824,13 +822,11 @@ fun TaskBoardReviewScreen(onClose: () -> Unit, phoneWriter: TaskBoardPhoneClient
                     Text(if (saving) "Saving…" else primaryLabel, fontWeight = FontWeight.Bold, maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
                 }
-                OutlinedButton(onClick = { resolve("more-variants") }, enabled = canAnswer && !saving,
+                OmniButton(onClick = { resolve("more-variants") }, enabled = canAnswer && !saving,
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp)) { Text("More", maxLines = 1) }
+                OmniButton(onClick = { resolve("rejected") }, enabled = canAnswer && !saving,
                     modifier = Modifier.weight(1f).heightIn(min = 52.dp),
-                    contentPadding = PaddingValues(horizontal = 6.dp)) { Text("More", maxLines = 1) }
-                OutlinedButton(onClick = { resolve("rejected") }, enabled = canAnswer && !saving,
-                    modifier = Modifier.weight(1f).heightIn(min = 52.dp),
-                    contentPadding = PaddingValues(horizontal = 6.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                    variant = OmniButtonVariant.Danger) {
                     Text("Reject", maxLines = 1)
                 }
             }

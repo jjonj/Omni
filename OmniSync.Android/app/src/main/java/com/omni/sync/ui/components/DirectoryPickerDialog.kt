@@ -1,5 +1,6 @@
 package com.omni.sync.ui.components
 
+import omni.ui.OmniSwitch
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,6 +18,8 @@ import com.omni.sync.data.model.FileSystemEntry
 import com.omni.sync.data.repository.SignalRClient
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers
 import io.reactivex.rxjava3.schedulers.Schedulers
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,7 +60,7 @@ fun DirectoryPickerDialog(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
                 ) {
                     Text("Terminal Mode", modifier = Modifier.weight(1f))
-                    Switch(checked = isTerminalMode, onCheckedChange = { isTerminalMode = it })
+                    OmniSwitch(checked = isTerminalMode, onCheckedChange = { isTerminalMode = it })
                 }
 
                 Text(
@@ -112,15 +115,16 @@ fun DirectoryPickerDialog(
             }
         },
         confirmButton = {
-            Button(
+            OmniButton(
                 onClick = { onConfirm(currentPath, isTerminalMode) },
-                enabled = currentPath.isNotEmpty() || entries.isNotEmpty() // Allow selecting root if we can see it
+                enabled = currentPath.isNotEmpty() || entries.isNotEmpty(), // Allow selecting root if we can see it
+                variant = OmniButtonVariant.Primary
             ) {
                 Text("Select Current")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            OmniButton(onClick = onDismiss, variant = OmniButtonVariant.Ghost) {
                 Text("Cancel")
             }
         }

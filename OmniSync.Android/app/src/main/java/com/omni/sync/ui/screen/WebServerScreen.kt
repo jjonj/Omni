@@ -25,6 +25,8 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.PointerInputChange
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -142,9 +144,10 @@ fun WebServerScreen(
                     
                     Spacer(modifier = Modifier.weight(1f))
                     
-                    Button(
+                    OmniButton(
                         onClick = { isMoreMode = false },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        variant = OmniButtonVariant.Primary
                     ) {
                         Text("Back to WebView")
                     }

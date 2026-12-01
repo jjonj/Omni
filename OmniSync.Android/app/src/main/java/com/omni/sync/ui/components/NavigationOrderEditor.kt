@@ -16,6 +16,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.omni.sync.viewmodel.AppScreen
 import kotlin.math.abs
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
 
 /** The navigation order is a single list; its first N entries are the bottom bar. */
 @Composable
@@ -56,7 +58,7 @@ fun NavigationOrderEditor(
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
-    TextButton(onClick = { expanded = !expanded }) {
+    OmniButton(onClick = { expanded = !expanded }, variant = OmniButtonVariant.Ghost) {
         Text(if (expanded) "Hide screen order" else "Reorder screens")
     }
     if (expanded) {

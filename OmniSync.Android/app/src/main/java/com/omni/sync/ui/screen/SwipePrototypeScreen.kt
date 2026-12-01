@@ -51,6 +51,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.max
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
 
 /** In-app playground: not registered as a system IME and never touches other apps' text. */
 @Composable
@@ -148,9 +150,9 @@ fun SwipePrototypeScreen(onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onBack) { Text("← Prototypes") }
+            OmniButton(onClick = onBack) { Text("← Prototypes") }
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = { invalidateSuggestions(); typed = ""; status = if (ready) "Ready" else status }) {
+            OmniButton(onClick = { invalidateSuggestions(); typed = ""; status = if (ready) "Ready" else status }, variant = OmniButtonVariant.Danger) {
                 Text("Clear")
             }
         }

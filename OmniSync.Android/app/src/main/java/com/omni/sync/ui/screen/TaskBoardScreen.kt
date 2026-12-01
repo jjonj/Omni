@@ -105,6 +105,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
 
 /** Transient transport failure means a durable phone draft, not a failed user edit. */
 private class TaskBoardQueuedException : Exception()
@@ -844,11 +846,11 @@ private fun TaskBoardContents(parentPadding: PaddingValues, signalR: SignalRClie
                 ),
                 title = {
                     Box {
-                            TextButton(
+                            OmniButton(
                                 onClick = { boardSelectorExpanded = true },
-                                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
                                 modifier = Modifier.widthIn(max = 108.dp),
-                                enabled = !loading && editingTask == null && createTaskRequest == null
+                                enabled = !loading && editingTask == null && createTaskRequest == null,
+                                variant = OmniButtonVariant.Ghost
                             ) {
                                 Text(
                                     "${snapshot?.name ?: projects.firstOrNull { it.root.absolutePath == selectedRoot }?.name ?: "Tasks"}  ▾",
@@ -889,13 +891,15 @@ private fun TaskBoardContents(parentPadding: PaddingValues, signalR: SignalRClie
                     }
                 },
                 actions = {
-                    TextButton(onClick = { reviewMode = true },
-                        enabled = storageAccess && editingTask == null && createTaskRequest == null) {
+                    OmniButton(onClick = { reviewMode = true },
+                        enabled = storageAccess && editingTask == null && createTaskRequest == null,
+                        variant = OmniButtonVariant.Ghost) {
                         Text("Inbox", color = TaskBoardColors.orange)
                     }
                     Box {
-                        TextButton(onClick = { newMenuExpanded = true },
-                            enabled = snapshot != null && !loading) {
+                        OmniButton(onClick = { newMenuExpanded = true },
+                            enabled = snapshot != null && !loading,
+                            variant = OmniButtonVariant.Ghost) {
                             Text("+ New", fontWeight = FontWeight.Bold)
                         }
                         DropdownMenu(expanded = newMenuExpanded, onDismissRequest = { newMenuExpanded = false }) {
@@ -918,7 +922,7 @@ private fun TaskBoardContents(parentPadding: PaddingValues, signalR: SignalRClie
                         }
                     }
                     Box {
-                        TextButton(onClick = { actionsExpanded = true }, enabled = snapshot != null && !loading) {
+                        OmniButton(onClick = { actionsExpanded = true }, enabled = snapshot != null && !loading, variant = OmniButtonVariant.Ghost) {
                             Text("⋮", style = MaterialTheme.typography.titleLarge)
                         }
                         DropdownMenu(expanded = actionsExpanded, onDismissRequest = { actionsExpanded = false }) {
@@ -1039,7 +1043,7 @@ private fun TaskBoardContents(parentPadding: PaddingValues, signalR: SignalRClie
                     Text("The PC board and offline copy are unavailable. Reconnect to OmniHub or select another board above.", style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(12.dp))
                     Text(selectedRoot, style = MaterialTheme.typography.labelSmall)
-                    TextButton(onClick = { refresh() }) { Text("Retry discovery") }
+                    OmniButton(onClick = { refresh() }, variant = OmniButtonVariant.Ghost) { Text("Retry discovery") }
                 }
 
                 else -> snapshot?.let {
@@ -1134,10 +1138,11 @@ private fun TaskBoardContents(parentPadding: PaddingValues, signalR: SignalRClie
                                 placeholder = { Text("Search ID, title, description, notes…") },
                                 singleLine = true, shape = RoundedCornerShape(7.dp),
                                 trailingIcon = {
-                                    TextButton(onClick = {
+                                    OmniButton(onClick = {
                                         taskQuery = ""
                                         searchOpen = false
-                                    }) { Text("Close") }
+                                    },
+                                        variant = OmniButtonVariant.Ghost) { Text("Close") }
                                 }
                             )
                         }
@@ -1151,7 +1156,7 @@ private fun TaskBoardContents(parentPadding: PaddingValues, signalR: SignalRClie
                         ) {
                             Box {
                                 var sortsOpen by remember { mutableStateOf(false) }
-                                TextButton(onClick = { sortsOpen = true }) {
+                                OmniButton(onClick = { sortsOpen = true }, variant = OmniButtonVariant.Ghost) {
                                     Text("Sort: " + when (sortMode) {
                                         "newest" -> "Newest"; "oldest" -> "Oldest"
                                         "title" -> "A–Z"; else -> "Priority"
@@ -1175,37 +1180,42 @@ private fun TaskBoardContents(parentPadding: PaddingValues, signalR: SignalRClie
                                 },
                                 label = { Text("Hide dependent") }, modifier = Modifier.height(32.dp)
                             )
-                            TextButton(onClick = {
+                            OmniButton(onClick = {
                                 if (collapsedEpics.isEmpty()) collapsedEpics = it.tasks.filter { task -> task.kind == "epic" }.map { task -> task.id }.toSet()
                                 else collapsedEpics = emptySet()
                                 boardPreferences.edit().putStringSet("collapsed_epics:$selectedRoot", collapsedEpics).apply()
-                            }) { Text(if (collapsedEpics.isEmpty()) "Fold epics" else "Expand epics", style = MaterialTheme.typography.labelMedium) }
-                            TextButton(onClick = {
+                            },
+                                variant = OmniButtonVariant.Ghost) { Text(if (collapsedEpics.isEmpty()) "Fold epics" else "Expand epics", style = MaterialTheme.typography.labelMedium) }
+                            OmniButton(onClick = {
                                 selecting = !selecting
                                 if (!selecting) selection = emptySet()
-                            }) { Text(if (selecting) "Cancel select" else "Select", style = MaterialTheme.typography.labelMedium) }
-                            TextButton(onClick = {
+                            },
+                                variant = OmniButtonVariant.Ghost) { Text(if (selecting) "Cancel select" else "Select", style = MaterialTheme.typography.labelMedium) }
+                            OmniButton(onClick = {
                                 compactView = !compactView
                                 boardPreferences.edit().putBoolean("mobile_list_view", compactView).apply()
-                            }) { Text(if (compactView) "Board view" else "List view",
+                            },
+                                variant = OmniButtonVariant.Ghost) { Text(if (compactView) "Board view" else "List view",
                                 style = MaterialTheme.typography.labelMedium) }
-                            TextButton(onClick = {
+                            OmniButton(onClick = {
                                 showColumnTabs = !showColumnTabs
                                 boardPreferences.edit().putBoolean("mobile_column_tabs", showColumnTabs).apply()
-                            }) { Text(if (showColumnTabs) "Hide columns" else "Columns",
+                            },
+                                variant = OmniButtonVariant.Ghost) { Text(if (showColumnTabs) "Hide columns" else "Columns",
                                 style = MaterialTheme.typography.labelMedium) }
-                            TextButton(onClick = { showHiddenColumns = !showHiddenColumns }) {
+                            OmniButton(onClick = { showHiddenColumns = !showHiddenColumns }, variant = OmniButtonVariant.Ghost) {
                                 Text(if (showHiddenColumns) "Hide hidden" else "Show hidden",
                                     style = MaterialTheme.typography.labelMedium)
                             }
                             archiveUndo?.let { undo ->
-                                TextButton(onClick = {
+                                OmniButton(onClick = {
                                     mutate(action = {
                                         requirePcApplied(phoneWriter.submitRestore(store.root, undo.first, undo.second))
                                     }, onSuccess = { archiveUndo = null })
-                                }) { Text("Undo archive ${undo.first}", style = MaterialTheme.typography.labelMedium) }
+                                },
+                                    variant = OmniButtonVariant.Ghost) { Text("Undo archive ${undo.first}", style = MaterialTheme.typography.labelMedium) }
                             }
-                            TextButton(onClick = { refresh() }) { Text("Refresh", style = MaterialTheme.typography.labelMedium) }
+                            OmniButton(onClick = { refresh() }, variant = OmniButtonVariant.Ghost) { Text("Refresh", style = MaterialTheme.typography.labelMedium) }
                         }
                         if (showColumnTabs && filterMode == "all" && !selecting) {
                             Row(Modifier.fillMaxWidth().background(TaskBoardColors.surface)
@@ -1227,14 +1237,15 @@ private fun TaskBoardContents(parentPadding: PaddingValues, signalR: SignalRClie
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Text("${selection.size} selected", fontWeight = FontWeight.Bold, color = TaskBoardColors.text)
-                                TextButton(onClick = {
+                                OmniButton(onClick = {
                                     selection = it.tasks.filter { task ->
                                         task.kind != "epic" && mobileTaskMatches(task, it, filterMode) &&
                                             (focusedColumn == null || it.displayColumn(task) == focusedColumn)
                                     }.map { task -> task.id }.toSet()
-                                }) { Text("All") }
-                                TextButton(onClick = { selection = emptySet() }) { Text("None") }
-                                TextButton(onClick = { showBatchActions = true }, enabled = selection.isNotEmpty()) {
+                                },
+                                    variant = OmniButtonVariant.Ghost) { Text("All") }
+                                OmniButton(onClick = { selection = emptySet() }, variant = OmniButtonVariant.Ghost) { Text("None") }
+                                OmniButton(onClick = { showBatchActions = true }, enabled = selection.isNotEmpty(), variant = OmniButtonVariant.Ghost) {
                                     Text("Actions…", fontWeight = FontWeight.Bold)
                                 }
                             }
@@ -1335,7 +1346,7 @@ private fun TaskBoardContents(parentPadding: PaddingValues, signalR: SignalRClie
                             modifier = Modifier.weight(1f),
                             color = MaterialTheme.colorScheme.onErrorContainer
                         )
-                        TextButton(onClick = { error = null }) {
+                        OmniButton(onClick = { error = null }, variant = OmniButtonVariant.Ghost) {
                             Text("Dismiss")
                         }
                     }
@@ -1548,7 +1559,7 @@ private fun TaskBoardContents(parentPadding: PaddingValues, signalR: SignalRClie
                                         color = TaskBoardColors.muted,
                                         style = MaterialTheme.typography.labelSmall)
                                 }
-                                OutlinedButton(onClick = { toggleColumnQueue(column, board) },
+                                OmniButton(onClick = { toggleColumnQueue(column, board) },
                                     enabled = !loading && column.id !in awaitingColumnSync) {
                                     val shown = awaitingColumnSync[column.id] ?: column.autoQueue
                                     Text(if (shown) "Auto ON" else "Auto OFF",
@@ -1562,10 +1573,11 @@ private fun TaskBoardContents(parentPadding: PaddingValues, signalR: SignalRClie
                         queued.take(40).forEach { (id, intent) ->
                             val task = board.taskById(id)
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = {
+                                OmniButton(onClick = {
                                     task?.let { editingTask = it }
                                     queueOverviewOpen = false
-                                }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) {
+                                }, modifier = Modifier.weight(1f),
+                                    variant = OmniButtonVariant.Ghost) {
                                     Column(Modifier.fillMaxWidth()) {
                                         Text("$id · ${task?.title ?: intent.state ?: "queued"}",
                                             maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -1575,8 +1587,9 @@ private fun TaskBoardContents(parentPadding: PaddingValues, signalR: SignalRClie
                                             style = MaterialTheme.typography.labelSmall) }
                                     }
                                 }
-                                if (task != null && board.canQueue(task)) TextButton(
-                                    onClick = { toggleTaskQueue(task) }, enabled = !loading) {
+                                if (task != null && board.canQueue(task)) OmniButton(
+                                    onClick = { toggleTaskQueue(task) }, enabled = !loading,
+                                    variant = OmniButtonVariant.Ghost) {
                                     Text("Unqueue")
                                 }
                             }
@@ -1594,7 +1607,7 @@ private fun TaskBoardContents(parentPadding: PaddingValues, signalR: SignalRClie
                                     Text("${task.id} · ${task.title}", modifier = Modifier.weight(1f),
                                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                                         style = MaterialTheme.typography.bodySmall)
-                                    TextButton(onClick = { toggleTaskQueue(task) }, enabled = !loading) {
+                                    OmniButton(onClick = { toggleTaskQueue(task) }, enabled = !loading, variant = OmniButtonVariant.Ghost) {
                                         Text("Queue")
                                     }
                                 }
@@ -1608,15 +1621,16 @@ private fun TaskBoardContents(parentPadding: PaddingValues, signalR: SignalRClie
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { queueOverviewOpen = false }, enabled = !loading) { Text("Close") }
+                    OmniButton(onClick = { queueOverviewOpen = false }, enabled = !loading, variant = OmniButtonVariant.Primary) { Text("Close") }
                 },
                 dismissButton = {
                     Row {
-                        TextButton(onClick = {
+                        OmniButton(onClick = {
                             queueOverviewOpen = false
                             showColumns = true
-                        }, enabled = !loading) { Text("Columns") }
-                        TextButton(onClick = { queueOverviewRefresh++ }, enabled = !loading) {
+                        }, enabled = !loading,
+                            variant = OmniButtonVariant.Ghost) { Text("Columns") }
+                        OmniButton(onClick = { queueOverviewRefresh++ }, enabled = !loading, variant = OmniButtonVariant.Ghost) {
                             Text("Refresh")
                         }
                     }
@@ -1761,28 +1775,29 @@ private fun TaskBoardContents(parentPadding: PaddingValues, signalR: SignalRClie
                 ) {
                     Text("PC writes are sent per card. Conflicts stop the batch.",
                         style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { applyBatch("priority") }) { Text("Mark priority") }
-                    TextButton(onClick = { applyBatch("unpriority") }) { Text("Remove priority") }
+                    OmniButton(onClick = { applyBatch("priority") }, variant = OmniButtonVariant.Ghost) { Text("Mark priority") }
+                    OmniButton(onClick = { applyBatch("unpriority") }, variant = OmniButtonVariant.Ghost) { Text("Remove priority") }
                     if (board?.tasks?.filter { it.id in selection }?.all {
                         it.column == "ai-ready" && it.claimedBy == null && it.completed == null &&
                             it.kind == "task" && board.waitingFor(it).isEmpty()
                     } == true) {
-                        TextButton(onClick = { applyBatch("queue") }) { Text("Queue selected for AI") }
-                        TextButton(onClick = { applyBatch("backlog") }) { Text("Move selected to Backlog") }
+                        OmniButton(onClick = { applyBatch("queue") }, variant = OmniButtonVariant.Ghost) { Text("Queue selected for AI") }
+                        OmniButton(onClick = { applyBatch("backlog") }, variant = OmniButtonVariant.Ghost) { Text("Move selected to Backlog") }
                     }
                     Text("Move selected to", fontWeight = FontWeight.Bold)
                     board?.columns?.filter { !it.hidden }?.forEach { column ->
-                        TextButton(onClick = { applyBatch("move", column.id) }) {
+                        OmniButton(onClick = { applyBatch("move", column.id) }, variant = OmniButtonVariant.Ghost) {
                             Text(column.name)
                         }
                     }
-                    TextButton(onClick = {
+                    OmniButton(onClick = {
                         showBatchActions = false
                         batchArchiveConfirm = true
-                    }) { Text("Archive selected…", color = MaterialTheme.colorScheme.error) }
+                    },
+                        variant = OmniButtonVariant.Ghost) { Text("Archive selected…", color = MaterialTheme.colorScheme.error) }
                 }
             },
-            confirmButton = { TextButton(onClick = { showBatchActions = false }) { Text("Close") } }
+            confirmButton = { OmniButton(onClick = { showBatchActions = false }, variant = OmniButtonVariant.Primary) { Text("Close") } }
         )
     }
     if (batchArchiveConfirm) {
@@ -1791,12 +1806,12 @@ private fun TaskBoardContents(parentPadding: PaddingValues, signalR: SignalRClie
             title = { Text("Archive ${selection.size} cards?") },
             text = { Text("Move these cards to the PC Archive?") },
             confirmButton = {
-                TextButton(onClick = { applyBatch("archive") }) {
+                OmniButton(onClick = { applyBatch("archive") }, variant = OmniButtonVariant.Primary) {
                     Text("Archive", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { batchArchiveConfirm = false }) { Text("Cancel") }
+                OmniButton(onClick = { batchArchiveConfirm = false }, variant = OmniButtonVariant.Ghost) { Text("Cancel") }
             }
         )
     }
@@ -1807,7 +1822,7 @@ private fun TaskBoardContents(parentPadding: PaddingValues, signalR: SignalRClie
             title = { Text("Archive ${task.id}?") },
             text = { Text("Move this card to Archive? A confirmed PC archive can be undone on the phone.") },
             confirmButton = {
-                TextButton(onClick = {
+                OmniButton(onClick = {
                     archiveConfirmation = null
                     var confirmedRevision: String? = null
                     mutate(action = {
@@ -1817,10 +1832,11 @@ private fun TaskBoardContents(parentPadding: PaddingValues, signalR: SignalRClie
                     }, onSuccess = {
                         confirmedRevision?.let { archiveUndo = task.id to it }
                     })
-                }) { Text("Archive") }
+                },
+                    variant = OmniButtonVariant.Primary) { Text("Archive") }
             },
             dismissButton = {
-                TextButton(onClick = { archiveConfirmation = null }) { Text("Cancel") }
+                OmniButton(onClick = { archiveConfirmation = null }, variant = OmniButtonVariant.Ghost) { Text("Cancel") }
             }
         )
     }
@@ -1850,21 +1866,23 @@ private fun TaskBoardContents(parentPadding: PaddingValues, signalR: SignalRClie
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(project.name, Modifier.weight(1f), maxLines = 1,
                                 overflow = TextOverflow.Ellipsis)
-                            TextButton(onClick = {
+                            OmniButton(onClick = {
                                 val paths = displayedProjects.map { it.root.absolutePath }.toMutableList()
                                 java.util.Collections.swap(paths, index, index - 1)
                                 setProjectOrder(paths)
-                            }, enabled = index > 0) { Text("↑") }
-                            TextButton(onClick = {
+                            }, enabled = index > 0,
+                                variant = OmniButtonVariant.Ghost) { Text("↑") }
+                            OmniButton(onClick = {
                                 val paths = displayedProjects.map { it.root.absolutePath }.toMutableList()
                                 java.util.Collections.swap(paths, index, index + 1)
                                 setProjectOrder(paths)
-                            }, enabled = index < displayedProjects.lastIndex) { Text("↓") }
+                            }, enabled = index < displayedProjects.lastIndex,
+                                variant = OmniButtonVariant.Ghost) { Text("↓") }
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showBoardOrder = false }) { Text("Done") } }
+            confirmButton = { OmniButton(onClick = { showBoardOrder = false }, variant = OmniButtonVariant.Primary) { Text("Done") } }
         )
     }
 
@@ -1949,11 +1967,11 @@ private fun TaskDumpDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onGenerate, enabled = !busy && rows.isNotEmpty()) {
+            OmniButton(onClick = onGenerate, enabled = !busy && rows.isNotEmpty(), variant = OmniButtonVariant.Primary) {
                 Text(if (busy) "Generating…" else "Generate")
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") } }
+        dismissButton = { OmniButton(onClick = onDismiss, enabled = !busy, variant = OmniButtonVariant.Ghost) { Text("Cancel") } }
     )
 }
 
@@ -1980,7 +1998,7 @@ private fun StoragePermissionPanel(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(20.dp))
-        Button(onClick = onGrant) {
+        OmniButton(onClick = onGrant) {
             Text("Grant all files access")
         }
     }
@@ -2114,17 +2132,16 @@ private fun TaskBoardColumns(
                                 style = MaterialTheme.typography.labelSmall)
                             TaskBoardBadge("${columnTasks.size + columnCreates.size}", parseColumnColor(column.color),
                                 TaskBoardColors.card)
-                            if (column.canAutoQueue()) TextButton(
+                            if (column.canAutoQueue()) OmniButton(
                                 onClick = { onColumnQueueToggle(column) },
                                 enabled = !queueBusy && column.id !in awaitingColumnSync,
-                                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)
-                            ) {
+                                variant = OmniButtonVariant.Ghost) {
                                 val shown = awaitingColumnSync[column.id] ?: column.autoQueue
                                 Text(if (shown) "Auto ON" else "Auto OFF",
                                     color = if (shown) TaskBoardColors.teal else TaskBoardColors.muted,
                                     style = MaterialTheme.typography.labelSmall)
                             }
-                            TextButton(onClick = { onAddTask(column.id) }) {
+                            OmniButton(onClick = { onAddTask(column.id) }, variant = OmniButtonVariant.Ghost) {
                                 Text("+", style = MaterialTheme.typography.titleLarge)
                             }
                         }
@@ -2279,18 +2296,17 @@ private fun TaskColumn(
                 Text("${tasks.size + pendingCreates.size} cards", style = MaterialTheme.typography.labelSmall,
                     color = TaskBoardColors.muted)
             }
-            if (column.canAutoQueue()) TextButton(
+            if (column.canAutoQueue()) OmniButton(
                 onClick = { onColumnQueueToggle(column) },
                 enabled = !queueBusy && column.id !in awaitingColumnSync,
-                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp)
-            ) {
+                variant = OmniButtonVariant.Ghost) {
                 val shown = awaitingColumnSync[column.id] ?: column.autoQueue
                 Text(if (shown) "Auto ON" else "Auto OFF",
                     color = if (shown) TaskBoardColors.teal else TaskBoardColors.muted,
                     style = MaterialTheme.typography.labelSmall)
             }
             if (column.advisory) TaskBoardBadge("Notice", TaskBoardColors.amber, TaskBoardColors.amberDark)
-            TextButton(onClick = onAddTask) { Text("+", style = MaterialTheme.typography.titleLarge) }
+            OmniButton(onClick = onAddTask, variant = OmniButtonVariant.Ghost) { Text("+", style = MaterialTheme.typography.titleLarge) }
         }
 
         LazyColumn(
@@ -2320,7 +2336,7 @@ private fun TaskColumn(
 
 @Composable
 private fun EpicProxy(epic: TaskBoardTask, onTaskClick: (TaskBoardTask) -> Unit) {
-    TextButton(onClick = { onTaskClick(epic) }, modifier = Modifier.fillMaxWidth()) {
+    OmniButton(onClick = { onTaskClick(epic) }, modifier = Modifier.fillMaxWidth(), variant = OmniButtonVariant.Ghost) {
         Text("◇ ${epic.id} · ${epic.title}  ↗", style = MaterialTheme.typography.labelMedium)
     }
 }
@@ -2392,9 +2408,10 @@ private fun TaskCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (selecting) Checkbox(checked = selected, onCheckedChange = { onSelect(task) },
                         modifier = Modifier.size(32.dp))
-                    if (task.kind == "epic") TextButton(
-                        onClick = { onToggleEpic(task) }, contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.size(28.dp)
+                    if (task.kind == "epic") OmniButton(
+                        onClick = { onToggleEpic(task) },
+                        modifier = Modifier.size(28.dp),
+                        variant = OmniButtonVariant.Ghost
                     ) { Text(if (folded) "▸" else "▾", color = TaskBoardColors.purple) }
                     if (isEpicChild) Text("↳", color = TaskBoardColors.purple,
                         style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
@@ -2432,17 +2449,17 @@ private fun TaskCard(
                             style = MaterialTheme.typography.labelSmall, maxLines = 1,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     else Spacer(Modifier.weight(1f))
-                    if (canToggleQueue) TextButton(
+                    if (canToggleQueue) OmniButton(
                         onClick = { onQueueToggle(task) },
-                        contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
-                        modifier = Modifier.height(30.dp)
+                        modifier = Modifier.height(30.dp),
+                        variant = OmniButtonVariant.Ghost
                     ) {
                         Text(if (queueMode == "queue") "Unqueue" else "Queue",
                             color = if (queueMode == "queue") TaskBoardColors.teal else TaskBoardColors.blue,
                             style = MaterialTheme.typography.labelSmall)
                     }
-                    if (hasDetails) TextButton(onClick = { detailsExpanded = !detailsExpanded },
-                        contentPadding = PaddingValues(0.dp), modifier = Modifier.size(30.dp)) {
+                    if (hasDetails) OmniButton(onClick = { detailsExpanded = !detailsExpanded }, modifier = Modifier.size(30.dp),
+                        variant = OmniButtonVariant.Ghost) {
                         Text(if (detailsExpanded) "⌃" else "⌄", color = TaskBoardColors.muted)
                     }
                 }
@@ -2458,8 +2475,8 @@ private fun TaskCard(
                 if (detailsExpanded) {
                     if (task.parent != null) {
                         task.parent?.let(snapshot::taskById)?.let { parent ->
-                            TextButton(onClick = { onTaskClick(parent) },
-                                contentPadding = PaddingValues(0.dp)) {
+                            OmniButton(onClick = { onTaskClick(parent) },
+                                variant = OmniButtonVariant.Ghost) {
                                 Text("Parent: ${parent.id} · ${parent.title}",
                                     color = TaskBoardColors.purple,
                                     style = MaterialTheme.typography.labelSmall,
@@ -2476,8 +2493,8 @@ private fun TaskCard(
                             verticalAlignment = Alignment.CenterVertically) {
                             (task.dependsOn + related).distinct().forEach { id ->
                                 val linked = snapshot.taskById(id)
-                                if (linked != null) TextButton(onClick = { onTaskClick(linked) },
-                                    contentPadding = PaddingValues(horizontal = 4.dp)) {
+                                if (linked != null) OmniButton(onClick = { onTaskClick(linked) },
+                                    variant = OmniButtonVariant.Ghost) {
                                     Text(id, color = if (id in waiting) TaskBoardColors.amber
                                         else TaskBoardColors.blue,
                                         style = MaterialTheme.typography.labelSmall)
@@ -2605,19 +2622,20 @@ private fun TaskCard(
             text = {
                 Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
                     peers.forEach { peer ->
-                        TextButton(onClick = {
+                        OmniButton(onClick = {
                             showPositionDialog = false
                             onTaskChange(task, task.toDraft().copy(
                                 positionAfter = peer.id,
                                 positionedAt = java.time.Instant.now().toString()))
-                        }, modifier = Modifier.fillMaxWidth()) {
+                        }, modifier = Modifier.fillMaxWidth(),
+                            variant = OmniButtonVariant.Ghost) {
                             Text("${peer.id} · ${peer.title}", maxLines = 2,
                                 overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showPositionDialog = false }) { Text("Cancel") } }
+            confirmButton = { OmniButton(onClick = { showPositionDialog = false }, variant = OmniButtonVariant.Primary) { Text("Cancel") } }
         )
     }
     if (showMoveDialog) {
@@ -2641,7 +2659,7 @@ private fun TaskCard(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showMoveDialog = false }) { Text("Cancel") } }
+            confirmButton = { OmniButton(onClick = { showMoveDialog = false }, variant = OmniButtonVariant.Primary) { Text("Cancel") } }
         )
     }
     }
@@ -2776,7 +2794,7 @@ private fun TaskEditorDialog(
                             color = TaskBoardColors.muted, maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
                     }
-                    TextButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !busy) {
+                    OmniButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !busy, variant = OmniButtonVariant.Ghost) {
                         Text(if (selectedFiles.isEmpty()) "+ Attach" else "+ Attach (${selectedFiles.size})")
                     }
                     IconButton(onClick = onDismiss, enabled = !busy) {
@@ -2817,7 +2835,7 @@ private fun TaskEditorDialog(
                                 modifier = Modifier.fillMaxWidth(),
                                 label = { Text("What needs changing? (optional)") }, maxLines = 3)
                         }
-                        Button(onClick = {
+                        OmniButton(onClick = {
                             val response = quickReply.trim().let {
                                 if (verification && it.equals("Needs changes/Reopen", true)) "Needs changes" else it
                             }
@@ -2864,7 +2882,7 @@ private fun TaskEditorDialog(
                         .padding(horizontal = 14.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         selectedFiles.forEach { uri ->
-                            TextButton(onClick = { selectedFiles = selectedFiles - uri }, enabled = !busy) {
+                            OmniButton(onClick = { selectedFiles = selectedFiles - uri }, enabled = !busy, variant = OmniButtonVariant.Ghost) {
                                 Text("× " + TaskBoardAttachmentStore.displayName(context.contentResolver, uri),
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
@@ -3033,7 +3051,7 @@ private fun TaskEditorDialog(
                     minLines = 4
                 )
                 if (timeline.updates.isNotEmpty()) {
-                    TextButton(onClick = { showHistory = !showHistory }) {
+                    OmniButton(onClick = { showHistory = !showHistory }, variant = OmniButtonVariant.Ghost) {
                         Text(if (showHistory) "▾ Hide description history"
                             else "▸ Description history (${timeline.updates.size})",
                             color = TaskBoardColors.muted, style = MaterialTheme.typography.labelMedium)
@@ -3131,8 +3149,8 @@ private fun TaskEditorDialog(
                 if (inQueue) {
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { onSkip?.invoke() }, enabled = !busy) { Text("Skip") }
-                        OutlinedButton(onClick = { onSnooze?.invoke() }, enabled = !busy) { Text("Snooze 24h") }
+                        OmniButton(onClick = { onSkip?.invoke() }, enabled = !busy) { Text("Skip") }
+                        OmniButton(onClick = { onSnooze?.invoke() }, enabled = !busy) { Text("Snooze 24h") }
                     }
                 }
 
@@ -3140,29 +3158,29 @@ private fun TaskEditorDialog(
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         onAgentControls?.let { action ->
-                            OutlinedButton(onClick = action, enabled = !busy) { Text("Agent controls") }
+                            OmniButton(onClick = action, enabled = !busy) { Text("Agent controls") }
                         }
                         onOpenT3?.let { action ->
                             val linkedToT3 = original.claimedBy?.startsWith("t3:", ignoreCase = true) == true ||
                                 original.claimedBy?.startsWith("t3-browser:", ignoreCase = true) == true
                             if (linkedToT3) {
-                                OutlinedButton(onClick = { action("conversation") }, enabled = !busy) {
+                                OmniButton(onClick = { action("conversation") }, enabled = !busy) {
                                     Text("Open T3")
                                 }
                             } else if (original.kind in setOf("task", "recurring") && original.claimedBy == null &&
                                 original.completed == null && snapshot.waitingFor(original).isEmpty()) {
-                                OutlinedButton(onClick = { action("implement") }, enabled = !busy) {
+                                OmniButton(onClick = { action("implement") }, enabled = !busy) {
                                     Text("Spawn T3")
                                 }
                             }
                         }
                         onCreateSubtask?.let {
-                            OutlinedButton(onClick = it, enabled = !busy) {
+                            OmniButton(onClick = it, enabled = !busy) {
                                 Text("+ Subtask")
                             }
                         }
                         onArchive?.let {
-                            TextButton(onClick = it, enabled = !busy) {
+                            OmniButton(onClick = it, enabled = !busy, variant = OmniButtonVariant.Ghost) {
                                 Text("Archive")
                             }
                         }
@@ -3176,11 +3194,11 @@ private fun TaskEditorDialog(
                 Row(Modifier.fillMaxWidth().background(TaskBoardColors.surface)
                     .padding(horizontal = 17.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = onDismiss, enabled = !busy,
+                    OmniButton(onClick = onDismiss, enabled = !busy,
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
                         Text("Cancel")
                     }
-                    Button(onClick = {
+                    OmniButton(onClick = {
                     val retainedQuestionAnswer = original?.question?.answer
                     val draft = TaskBoardTaskDraft(
                         title = title.trim(),
@@ -3242,11 +3260,9 @@ private fun SelectionField(
         Text(label, style = MaterialTheme.typography.labelMedium,
             color = TaskBoardColors.muted)
         Box {
-            OutlinedButton(
+            OmniButton(
                 onClick = { expanded = true },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)
-            ) {
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(selectedText, modifier = Modifier.weight(1f),
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -3354,25 +3370,29 @@ private fun ColumnManagerDialog(
                                 )
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                TextButton(
+                                OmniButton(
                                     onClick = { onMove(column, -1) },
-                                    enabled = !busy && index > 0
+                                    enabled = !busy && index > 0,
+                                    variant = OmniButtonVariant.Ghost
                                 ) { Text("←") }
-                                TextButton(
+                                OmniButton(
                                     onClick = { onMove(column, 1) },
-                                    enabled = !busy && index < columns.lastIndex
+                                    enabled = !busy && index < columns.lastIndex,
+                                    variant = OmniButtonVariant.Ghost
                                 ) { Text("→") }
-                                TextButton(
+                                OmniButton(
                                     onClick = { onRename(column) },
-                                    enabled = !busy
+                                    enabled = !busy,
+                                    variant = OmniButtonVariant.Ghost
                                 ) { Text("Rename") }
-                                TextButton(
+                                OmniButton(
                                     onClick = { onToggleHidden(column) },
-                                    enabled = !busy
+                                    enabled = !busy,
+                                    variant = OmniButtonVariant.Ghost
                                 ) { Text(if (column.hidden) "Show" else "Hide") }
                                 Box {
                                     var snoozeMenu by remember(column.id) { mutableStateOf(false) }
-                                    TextButton(onClick = { snoozeMenu = true }, enabled = !busy) {
+                                    OmniButton(onClick = { snoozeMenu = true }, enabled = !busy, variant = OmniButtonVariant.Ghost) {
                                         Text(if (column.snoozedNow()) "Wake" else "Snooze")
                                     }
                                     DropdownMenu(expanded = snoozeMenu,
@@ -3388,17 +3408,19 @@ private fun ColumnManagerDialog(
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                if (column.canAutoQueue()) TextButton(
+                                if (column.canAutoQueue()) OmniButton(
                                     onClick = { onToggleQueue(column) },
-                                    enabled = !busy && column.id !in awaitingColumnSync
+                                    enabled = !busy && column.id !in awaitingColumnSync,
+                                    variant = OmniButtonVariant.Ghost
                                 ) { Text(if (awaitingColumnSync[column.id] ?: column.autoQueue)
                                     "✓ Queue all: ON" else "Queue all: OFF") }
-                                TextButton(
+                                OmniButton(
                                     onClick = { onToggleAiReady(column) },
                                     enabled = !busy &&
                                         column.id != "draft" &&
                                         column.id != "ai-ready" &&
-                                        !column.terminal
+                                        !column.terminal,
+                                    variant = OmniButtonVariant.Ghost
                                 ) {
                                     Text(when {
                                         column.aiReady -> "✓ AI Ready → Advisory"
@@ -3406,9 +3428,10 @@ private fun ColumnManagerDialog(
                                         else -> "Off → AI Ready"
                                     })
                                 }
-                                TextButton(
+                                OmniButton(
                                     onClick = { onDelete(column) },
-                                    enabled = !busy && columns.size > 1
+                                    enabled = !busy && columns.size > 1,
+                                    variant = OmniButtonVariant.Ghost
                                 ) {
                                     Text("Delete")
                                 }
@@ -3419,12 +3442,12 @@ private fun ColumnManagerDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onAdd, enabled = !busy) {
+            OmniButton(onClick = onAdd, enabled = !busy, variant = OmniButtonVariant.Primary) {
                 Text("+ Column")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !busy) {
+            OmniButton(onClick = onDismiss, enabled = !busy, variant = OmniButtonVariant.Ghost) {
                 Text("Close")
             }
         }
@@ -3455,15 +3478,16 @@ private fun TextEntryDialog(
             )
         },
         confirmButton = {
-            Button(
+            OmniButton(
                 onClick = { onConfirm(value) },
-                enabled = !busy && value.isNotBlank()
+                enabled = !busy && value.isNotBlank(),
+                variant = OmniButtonVariant.Primary
             ) {
                 Text(confirmText)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !busy) {
+            OmniButton(onClick = onDismiss, enabled = !busy, variant = OmniButtonVariant.Ghost) {
                 Text("Cancel")
             }
         }
@@ -3508,15 +3532,16 @@ private fun DeleteColumnDialog(
             }
         },
         confirmButton = {
-            Button(
+            OmniButton(
                 onClick = { onDelete(destination.takeIf { occupied.isNotEmpty() }) },
-                enabled = !busy && (occupied.isEmpty() || destination.isNotBlank())
+                enabled = !busy && (occupied.isEmpty() || destination.isNotBlank()),
+                variant = OmniButtonVariant.Danger
             ) {
                 Text("Delete")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !busy) {
+            OmniButton(onClick = onDismiss, enabled = !busy, variant = OmniButtonVariant.Ghost) {
                 Text("Cancel")
             }
         }

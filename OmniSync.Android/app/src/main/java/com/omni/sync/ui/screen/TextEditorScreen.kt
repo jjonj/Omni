@@ -63,6 +63,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.lazy.items
 import kotlin.math.roundToInt
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
 
 class EditorVisualTransformation(
 
@@ -1297,12 +1299,13 @@ fun TextEditorScreen(
                                     modifier = Modifier.weight(1f),
                                     singleLine = true
                                 )
-                                TextButton(onClick = {
+                                OmniButton(onClick = {
                                     if (searchQuery.isNotEmpty()) {
                                         val newText = editingContent.replace(searchQuery, replaceQuery, ignoreCase = true)
                                         filesViewModel.updateEditingContent(newText)
                                     }
-                                }) {
+                                },
+                                    variant = OmniButtonVariant.Ghost) {
                                     Text("Replace All")
                                 }
                             }
@@ -1777,7 +1780,7 @@ fun TextEditorScreen(
                 )
             },
             confirmButton = {
-                Button(onClick = {
+                OmniButton(onClick = {
                     val lineNum = goToLineInput.toIntOrNull() ?: 0
                     if (lineNum > 0) {
                         val text = textFieldValue.text
@@ -1793,12 +1796,13 @@ fun TextEditorScreen(
                     }
                     showGoToLineDialog = false
                     goToLineInput = ""
-                }) {
+                },
+                    variant = OmniButtonVariant.Primary) {
                     Text("Go")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showGoToLineDialog = false; goToLineInput = "" }) {
+                OmniButton(onClick = { showGoToLineDialog = false; goToLineInput = "" }, variant = OmniButtonVariant.Ghost) {
                     Text("Cancel")
                 }
             }
@@ -1819,17 +1823,18 @@ fun TextEditorScreen(
                 )
             },
             confirmButton = {
-                Button(onClick = {
+                OmniButton(onClick = {
                     if (copyFileName.isNotBlank()) {
                         filesViewModel.saveEditingContentAsCopy(copyFileName)
                         showSaveCopyDialog = false
                     }
-                }) {
+                },
+                    variant = OmniButtonVariant.Primary) {
                     Text("Save Copy")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showSaveCopyDialog = false }) {
+                OmniButton(onClick = { showSaveCopyDialog = false }, variant = OmniButtonVariant.Ghost) {
                     Text("Cancel")
                 }
             }
@@ -1842,16 +1847,17 @@ fun TextEditorScreen(
             title = { Text("Close All Files") },
             text = { Text("Close all recently opened files? Unsaved changes will be lost.") },
             confirmButton = {
-                Button(onClick = {
+                OmniButton(onClick = {
                     filesViewModel.closeAllFiles()
                     showCloseAllDialog = false
                     onBack()
-                }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) {
+                },
+                    variant = OmniButtonVariant.Danger) {
                     Text("Close All")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showCloseAllDialog = false }) {
+                OmniButton(onClick = { showCloseAllDialog = false }, variant = OmniButtonVariant.Ghost) {
                     Text("Cancel")
                 }
             }
@@ -1864,23 +1870,25 @@ fun TextEditorScreen(
             title = { Text("Unsaved Changes") },
             text = { Text("You have unsaved changes. What would you like to do?") },
             confirmButton = {
-                Button(onClick = {
+                OmniButton(onClick = {
                     showUnsavedDialog = false
                     filesViewModel.saveEditingContent()
-                }) {
+                },
+                    variant = OmniButtonVariant.Primary) {
                     Text("Save & Exit")
                 }
             },
             dismissButton = {
                 Row {
-                    TextButton(onClick = {
+                    OmniButton(onClick = {
                         showUnsavedDialog = false
                         filesViewModel.markSaved()
                         onBack()
-                    }) {
+                    },
+                        variant = OmniButtonVariant.Ghost) {
                         Text("Discard", color = MaterialTheme.colorScheme.error)
                     }
-                    TextButton(onClick = { showUnsavedDialog = false }) {
+                    OmniButton(onClick = { showUnsavedDialog = false }, variant = OmniButtonVariant.Ghost) {
                         Text("Cancel")
                     }
                 }
@@ -1899,28 +1907,28 @@ fun TextEditorScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(
+                    OmniButton(
                         onClick = { 
                             // Reload logic: close and reopen or just fetch
                             editingFile?.let { filesViewModel.openForEditing(it) }
                             showRemoteChangeDialog = null 
-                        }
+                        },
+                        variant = OmniButtonVariant.Ghost
                     ) {
                         Text("RELOAD FROM HUB")
                     }
-                    Button(
+                    OmniButton(
                         onClick = { 
                             filesViewModel.saveEditingContent() // Override remote with local
                             showRemoteChangeDialog = null 
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                    ) {
+                        variant = OmniButtonVariant.Danger) {
                         Text("FORCE SAVE LOCAL")
                     }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showRemoteChangeDialog = null }) {
+                OmniButton(onClick = { showRemoteChangeDialog = null }, variant = OmniButtonVariant.Ghost) {
                     Text("IGNORE")
                 }
             }

@@ -36,6 +36,8 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
 
 private const val LOCAL_EDITOR = "https://appassets.androidplatform.net/assets/omnidesign/index.html"
 private const val DEFAULT_SYNC_ENDPOINT = "https://hub.rancorous.online/gateway/tools/omnidesign/"
@@ -136,11 +138,12 @@ fun OmniDesignScreen(onBack: () -> Unit, diagramId: String? = null) {
     BackHandler { requestExit() }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth()) {
-            TextButton(onClick = requestExit) { Text("‹ Back") }
-            TextButton(onClick = {
+            OmniButton(onClick = requestExit, variant = OmniButtonVariant.Ghost) { Text("‹ Back") }
+            OmniButton(onClick = {
                 editingEndpoint = endpoint
                 showEndpoint = true
-            }) { Text("Hub sync address") }
+            },
+                variant = OmniButtonVariant.Ghost) { Text("Hub sync address") }
         }
         AndroidView(factory = { webView }, modifier = Modifier.weight(1f).fillMaxWidth())
     }
@@ -160,7 +163,7 @@ fun OmniDesignScreen(onBack: () -> Unit, diagramId: String? = null) {
                 }
             },
             confirmButton = {
-                Button(onClick = {
+                OmniButton(onClick = {
                     val value = editingEndpoint.trim().trimEnd('/') + "/"
                     if (value.startsWith("http://") || value.startsWith("https://")) {
                         prefs.edit().putString("sync_endpoint", value).apply()
@@ -168,9 +171,10 @@ fun OmniDesignScreen(onBack: () -> Unit, diagramId: String? = null) {
                         showEndpoint = false
                         webView.evaluateJavascript("window.dispatchEvent(new Event('online'))", null)
                     }
-                }) { Text("Save") }
+                },
+                    variant = OmniButtonVariant.Primary) { Text("Save") }
             },
-            dismissButton = { TextButton(onClick = { showEndpoint = false }) { Text("Cancel") } }
+            dismissButton = { OmniButton(onClick = { showEndpoint = false }, variant = OmniButtonVariant.Ghost) { Text("Cancel") } }
         )
     }
 }

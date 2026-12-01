@@ -15,6 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.omni.sync.CallAudioProbeActivity
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
 
 /** A persistent home for opt-in experiments and disposable diagnostic tools. */
 @Composable
@@ -28,10 +30,10 @@ fun TestsScreen() {
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Text("Prototypes")
         Text("Experimental features and diagnostics. Nothing runs automatically.")
-        Button(onClick = { showSwipePrototype = true }) {
+        OmniButton(onClick = { showSwipePrototype = true }, variant = OmniButtonVariant.Primary) {
             Text("English swipe / Danish tap keyboard")
         }
-        Button(onClick = { context.startActivity(Intent(context, CallAudioProbeActivity::class.java)) }) {
+        OmniButton(onClick = { context.startActivity(Intent(context, CallAudioProbeActivity::class.java)) }, variant = OmniButtonVariant.Primary) {
             Text("Call audio capture probe")
         }
     }

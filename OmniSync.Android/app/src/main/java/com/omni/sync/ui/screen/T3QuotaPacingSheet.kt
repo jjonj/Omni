@@ -26,6 +26,8 @@ import java.net.URL
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.util.Locale
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
 
 private const val MIN = 60_000L
 private const val HOUR = 60 * MIN
@@ -287,7 +289,7 @@ private fun weeklyRisk(week: Series, history: Map<String, List<Point>>, now: Lon
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Quota pacing", color = p.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            TextButton(onClick = { refresh++ }, enabled = !loading) {
+            OmniButton(onClick = { refresh++ }, enabled = !loading, variant = OmniButtonVariant.Ghost) {
                 Text(if (loading) "Updating…" else "Refresh", color = p.blue)
             }
         }

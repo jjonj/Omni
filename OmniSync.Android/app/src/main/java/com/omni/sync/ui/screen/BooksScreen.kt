@@ -42,6 +42,8 @@ import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers
 import io.reactivex.rxjava3.schedulers.Schedulers
 import kotlinx.coroutines.delay
 import com.google.gson.annotations.SerializedName
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
 
 // ─── Data & Enums ────────────────────────────────────────────────────────────
 
@@ -449,15 +451,12 @@ fun BooksScreen(
                 
                 if (searchQuery.isNotEmpty()) {
                     Spacer(Modifier.width(8.dp))
-                    Button(
+                    OmniButton(
                         onClick = { 
                             booksViewModel.addToWishlist(searchQuery)
                             mainViewModel.showToast("Added to wishlist")
                         },
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                        modifier = Modifier.height(56.dp),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
+                        modifier = Modifier.height(56.dp)) {
                         Icon(Icons.Default.Star, null)
                         Spacer(Modifier.width(4.dp))
                         Text("Wish")
@@ -593,17 +592,16 @@ fun BooksScreen(
                         title = { Text("Delete from library?") },
                         text = { Text("Are you sure you want to permanently delete '${book.name}' from the remote library? This cannot be undone.") },
                         confirmButton = {
-                            Button(
+                            OmniButton(
                                 onClick = {
                                     booksViewModel.deleteBook(book)
                                     isDeleteConfirmVisible = false
                                     targetDeleteBook = null
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                            ) { Text("Delete") }
+                                variant = OmniButtonVariant.Danger) { Text("Delete") }
                         },
                         dismissButton = {
-                            TextButton(onClick = { isDeleteConfirmVisible = false }) { Text("Cancel") }
+                            OmniButton(onClick = { isDeleteConfirmVisible = false }, variant = OmniButtonVariant.Ghost) { Text("Cancel") }
                         }
                     )
                 }
@@ -791,10 +789,10 @@ fun BooksPathBrowser(
             }
         },
         confirmButton = {
-            Button(onClick = { onSelectPath(currentPath) }) { Text("Select") }
+            OmniButton(onClick = { onSelectPath(currentPath) }, variant = OmniButtonVariant.Primary) { Text("Select") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            OmniButton(onClick = onDismiss, variant = OmniButtonVariant.Ghost) { Text("Cancel") }
         }
     )
 
@@ -811,7 +809,7 @@ fun BooksPathBrowser(
                 )
             },
             confirmButton = {
-                Button(
+                OmniButton(
                     onClick = {
                         if (newFolderName.isNotBlank()) {
                             val separator = if (currentPath.contains('\\')) "\\" else "/"
@@ -822,11 +820,12 @@ fun BooksPathBrowser(
                             loadPath(currentPath) // Refresh
                         }
                     },
-                    enabled = newFolderName.isNotBlank()
+                    enabled = newFolderName.isNotBlank(),
+                    variant = OmniButtonVariant.Primary
                 ) { Text("Create") }
             },
             dismissButton = {
-                TextButton(onClick = { isNewFolderDialogVisible = false }) { Text("Cancel") }
+                OmniButton(onClick = { isNewFolderDialogVisible = false }, variant = OmniButtonVariant.Ghost) { Text("Cancel") }
             }
         )
     }
@@ -991,7 +990,7 @@ fun AudiobookMiniPlayer(
                 
                 // Speed Button
                 Box {
-                    TextButton(onClick = { isSpeedMenuVisible = true }) {
+                    OmniButton(onClick = { isSpeedMenuVisible = true }, variant = OmniButtonVariant.Ghost) {
                         Text("${playbackSpeed}x", style = MaterialTheme.typography.labelMedium)
                     }
                     DropdownMenu(expanded = isSpeedMenuVisible, onDismissRequest = { isSpeedMenuVisible = false }) {

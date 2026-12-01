@@ -151,6 +151,10 @@ class FilesViewModel(
     private val prefs = application.getSharedPreferences("files_prefs", Context.MODE_PRIVATE)
     private val cachePrefs = application.getSharedPreferences("files_cache_prefs", Context.MODE_PRIVATE)
     private var directoryRequestVersion = 0L
+    /** Folder whose live listing failed/was skipped offline; reloaded once the Hub re-authenticates. */
+    private var pendingListingRetry: String? = null
+    /** Flight links can take far longer than 15s per round trip. */
+    private val listingTimeoutSeconds get() = if (mainViewModel.appConfig.value.unstableInternetMode) 45L else 20L
     private var searchRequestVersion = 0L
     private fun pathKey(path: String) = path.replace('\\', '/').trimEnd('/').lowercase(java.util.Locale.ROOT)
     private val textCachePrefs = application.getSharedPreferences("text_cache_prefs", Context.MODE_PRIVATE)
@@ -220,6 +224,15 @@ class FilesViewModel(
                     _downloadErrorMessage.value = null
                     syncPendingChanges()
                 }
+            }
+        }
+
+        // Reload a listing that was lost to a drop. Wait for the auth ACK, not
+        // just the socket: calls sent earlier are rejected as Unauthorized.
+        viewModelScope.launch {
+            signalRClient.hubAuthenticated.collect { authenticated ->
+                val path = pendingListingRetry
+                if (authenticated && path != null) loadDirectory(path)
             }
         }
 
@@ -553,21 +566,44 @@ class FilesViewModel(
         }
     }
 
-    fun loadDirectory(path: String) {
+    /**
+     * A failed live listing on the current request: retry once shortly if the Hub
+     * is still authenticated (lost completion), else defer to the reconnect
+     * collector in init. Cached entries stay visible meanwhile.
+     */
+    private fun scheduleListingRetry(path: String, requestVersion: Long, isRetry: Boolean) {
+        if (signalRClient.hubAuthenticated.value && !isRetry) {
+            viewModelScope.launch {
+                delay(1500)
+                if (requestVersion == directoryRequestVersion) loadDirectory(path, isRetry = true)
+            }
+        } else pendingListingRetry = path
+    }
+
+    /** [isRetry] is internal: set by [scheduleListingRetry] to cap immediate retries at one. */
+    fun loadDirectory(path: String, isRetry: Boolean = false) {
         Log.d("FilesViewModel", "loadDirectory called for: $path")
         val requestVersion = ++directoryRequestVersion
         ++searchRequestVersion
+        pendingListingRetry = null // a new request supersedes any deferred one
         if (path == "" || path == "/") {
             // Root - Request drives
             if (mainViewModel.isConnected.value) {
                 _isLoading.value = true
                 Log.d("FilesViewModel", "Requesting available drives from Hub")
                 signalRClient.getAiSessions() // Refresh sessions just in case
-                
-                signalRClient.getAvailableDrives()
-                    ?.subscribeOn(Schedulers.io())
-                    ?.observeOn(AndroidSchedulers.mainThread())
-                    ?.subscribe(
+
+                val drives = signalRClient.getAvailableDrives()
+                if (drives == null) {
+                    pendingListingRetry = path
+                    _isLoading.value = false
+                    return
+                }
+                drives
+                    .timeout(listingTimeoutSeconds, java.util.concurrent.TimeUnit.SECONDS)
+                    .subscribeOn(Schedulers.io())
+                    .observeOn(AndroidSchedulers.mainThread())
+                    .subscribe(
                         { entries ->
                             if (requestVersion != directoryRequestVersion) return@subscribe
                             _fileSystemEntries.value = enrichWithPendingFiles("", entries)
@@ -585,6 +621,7 @@ class FilesViewModel(
                             }
                             _errorMessage.value = if (cached != null) "Showing cached drives: ${error.message}" else "Error loading drives: ${error.message}"
                             _isLoading.value = false
+                            scheduleListingRetry(path, requestVersion, isRetry)
                         }
                     )
             } else {
@@ -597,6 +634,7 @@ class FilesViewModel(
                     _errorMessage.value = "Not connected and root not cached."
                 }
                 _isLoading.value = false
+                pendingListingRetry = path
             }
             return
         } else if (path == "VIRTUAL_DOWNLOADS") {
@@ -637,6 +675,7 @@ class FilesViewModel(
                 _errorMessage.value = "Not connected and directory not cached."
             }
             _isLoading.value = false
+            pendingListingRetry = path
             return
         }
 
@@ -652,13 +691,14 @@ class FilesViewModel(
             _errorMessage.value = "Failed to initiate directory listing (not connected?)."
             mainViewModel.addLog("Failed to initiate directory listing", com.omni.sync.ui.screen.LogType.ERROR)
             Log.e("FilesViewModel", "directoryObservable is null for path: $path")
+            pendingListingRetry = path
             return
         }
 
         directoryObservable
+            .timeout(listingTimeoutSeconds, java.util.concurrent.TimeUnit.SECONDS)
             .subscribeOn(Schedulers.io())
             .observeOn(AndroidSchedulers.mainThread())
-            .timeout(15, java.util.concurrent.TimeUnit.SECONDS)
             .subscribe(
                 { entries ->
                     if (requestVersion != directoryRequestVersion) return@subscribe
@@ -689,6 +729,7 @@ class FilesViewModel(
                     _isLoading.value = false
                     mainViewModel.addLog("Error loading directory: ${error.message}", com.omni.sync.ui.screen.LogType.ERROR)
                     Log.e("FilesViewModel", "Error loading directory", error)
+                    scheduleListingRetry(path, requestVersion, isRetry)
                 }
             )
     }
@@ -786,6 +827,7 @@ class FilesViewModel(
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching { signalRClient.getFileInfo(path)
+                    ?.timeout(listingTimeoutSeconds, java.util.concurrent.TimeUnit.SECONDS)
                     ?.subscribeOn(Schedulers.io())?.blockingGet() as? FileSystemEntry }.getOrNull()
             }
             if (requestVersion != directoryRequestVersion) return@launch

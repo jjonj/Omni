@@ -18,9 +18,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.omni.sync.viewmodel.AppScreen
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.dp
+import omni.ui.OmniColors
 
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.isImeVisible
@@ -60,7 +66,8 @@ val defaultNavigationItems = listOf(
     NavItem(AppScreen.TASKBOARD, "Tasks", Icons.Default.Assignment),
     NavItem(AppScreen.OMNIDESIGN, "Design", Icons.Default.AccountTree),
     NavItem(AppScreen.TESTS, "Prototypes", Icons.Default.Assignment),
-    NavItem(AppScreen.BOOKS, "Books", Icons.Default.MenuBook)
+    NavItem(AppScreen.BOOKS, "Books", Icons.Default.MenuBook),
+    NavItem(AppScreen.WARTRIBES, "Wartribes", Icons.Default.Shield)
 )
 
 // Ignore retired/duplicate names and append newly added screens in their default order.
@@ -99,26 +106,20 @@ fun OmniBottomNavigation(
     }
     val showBottomBar = orderedItems.any { it.screen == activeNavigationScreen } && !isLandscape
 
-    // Match the AI workspace's neutral T3-like surfaces even when disconnected;
-    // the global offline palette otherwise renders a burgundy navigation bar.
-    val aiWorkspace = currentScreen == AppScreen.AGENTS || currentScreen == AppScreen.AGENT_DETAIL ||
-        currentScreen == AppScreen.AGENT_TERMINAL
-    val aiDark = isSystemInDarkTheme()
-    val aiSurface = if (aiDark) Color(0xFF191E26) else Color.White
-    val aiText = if (aiDark) Color(0xFFF1F3F6) else Color(0xFF1B2533)
-    val aiMuted = if (aiDark) Color(0xFF9DA8B8) else Color(0xFF697789)
-    val aiSelected = if (aiDark) Color(0xFF334862) else Color(0xFFDDEAFF)
-    val aiAccent = if (aiDark) Color(0xFFAFCEFF) else Color(0xFF3262A4)
-    val aiBarColors = NavigationBarItemDefaults.colors(
-        selectedIconColor = aiAccent, selectedTextColor = aiAccent,
-        indicatorColor = aiSelected, unselectedIconColor = aiMuted,
-        unselectedTextColor = aiMuted)
+    // OmniUI bar: surface with a 1dp top border, orange icon + surface3 pill for the current screen.
+    // Same palette everywhere (incl. the AI workspace and while disconnected) so the bar never changes color.
+    val barColors = NavigationBarItemDefaults.colors(
+        selectedIconColor = OmniColors.AccentText, selectedTextColor = OmniColors.Text,
+        indicatorColor = OmniColors.Surface3, unselectedIconColor = OmniColors.Muted,
+        unselectedTextColor = OmniColors.Muted)
 
     if (showBottomBar) {
         NavigationBar(
-            containerColor = if (aiWorkspace) aiSurface else NavigationBarDefaults.containerColor,
-            contentColor = if (aiWorkspace) aiText else contentColorFor(NavigationBarDefaults.containerColor),
-            modifier = if (swipeNavigationEnabled) Modifier.pointerInput(swipeNavigationEnabled) {
+            containerColor = OmniColors.Surface,
+            contentColor = OmniColors.Text,
+            tonalElevation = 0.dp,
+            modifier = Modifier.drawBehind { drawLine(OmniColors.Border, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }.then(
+                if (swipeNavigationEnabled) Modifier.pointerInput(swipeNavigationEnabled) {
                 detectHorizontalDragGestures(
                     onDragEnd = {
                         if (abs(totalDrag) > 100) {
@@ -132,14 +133,14 @@ fun OmniBottomNavigation(
                         change.consume()
                     }
                 )
-            } else Modifier
+            } else Modifier)
         ) {
             // Main navigation items
             visibleItems.forEach { item ->
                 val isSelected = activeNavigationScreen == item.screen
                 
                 NavigationBarItem(
-                    colors = if (aiWorkspace) aiBarColors else NavigationBarItemDefaults.colors(),
+                    colors = barColors,
                     selected = isSelected,
                     onClick = { onNavigate(item.screen) },
                     icon = { 
@@ -155,7 +156,7 @@ fun OmniBottomNavigation(
             
             // Only show More while there are screens outside the visible set.
             if (hiddenItems.isNotEmpty()) NavigationBarItem(
-                colors = if (aiWorkspace) aiBarColors else NavigationBarItemDefaults.colors(),
+                colors = barColors,
                 selected = hiddenItems.any { it.screen == activeNavigationScreen },
                 onClick = { showBurgerMenu = true },
                 icon = { 
@@ -167,7 +168,8 @@ fun OmniBottomNavigation(
                     // Dropdown menu
                     DropdownMenu(
                         expanded = showBurgerMenu,
-                        onDismissRequest = { showBurgerMenu = false }
+                        onDismissRequest = { showBurgerMenu = false },
+                        modifier = Modifier.background(OmniColors.Surface3)
                     ) {
                         hiddenItems.forEach { item ->
                             DropdownMenuItem(

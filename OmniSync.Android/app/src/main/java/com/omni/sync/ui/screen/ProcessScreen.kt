@@ -29,6 +29,8 @@ import com.omni.sync.data.repository.SignalRClient
 import com.omni.sync.viewmodel.MainViewModel // Ensure you have this import
 import java.text.DecimalFormat
 import kotlinx.coroutines.launch
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
 
 // Import local or shared ViewModel instance mechanism
 // For this snippet, I assume commandOutput is passed or accessible. 
@@ -128,7 +130,7 @@ fun ProcessScreen(
             )
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = { sendInput() }, enabled = commandInput.isNotBlank()) {
+            OmniButton(onClick = { sendInput() }, enabled = commandInput.isNotBlank(), variant = OmniButtonVariant.Ghost) {
                 Text(if (target == "Remote") "Run on PC" else "Run on Phone")
             }
         }
@@ -183,7 +185,7 @@ fun ProcessScreen(
                 it.state == "pending" || it.state == "unknown" || it.state == "failed"
             }
             // Open the delivery details separately so long histories cannot hide the process list.
-            TextButton(onClick = { showDelivery = true }) {
+            OmniButton(onClick = { showDelivery = true }, variant = OmniButtonVariant.Ghost) {
                 Text("Command delivery" + (if (unresolvedCount > 0) " ($unresolvedCount unresolved)" else ""))
             }
         }

@@ -7,7 +7,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.omni.sync.data.repository.ReliableCommandRecord
-import com.omni.sync.data.repository.SignalRClient
+import com.omni.sync.data.repository.SignalRClient
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
 
 @Composable
 internal fun ReliableCommandsContent(
@@ -58,26 +60,28 @@ internal fun ReliableCommandsContent(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (record.state == "pending") {
-                            TextButton(onClick = { client.retryQueuedCommand(record.id) },
-                                enabled = hubAuthenticated) {
+                            OmniButton(onClick = { client.retryQueuedCommand(record.id) },
+                                enabled = hubAuthenticated,
+                                variant = OmniButtonVariant.Ghost) {
                                 Text(if (record.attempts == 0) "Send now" else "Recheck")
                             }
                         }
                         if (record.state == "pending" && record.attempts == 0) {
-                            TextButton(onClick = { client.cancelQueuedCommand(record.id) }) {
+                            OmniButton(onClick = { client.cancelQueuedCommand(record.id) }, variant = OmniButtonVariant.Ghost) {
                                 Text("Cancel")
                             }
                         }
                         if (record.attempts > 0 && record.state in setOf("unknown", "failed")) {
-                            TextButton(onClick = { client.checkCommandStatus(record.id) },
-                                enabled = hubAuthenticated) {
+                            OmniButton(onClick = { client.checkCommandStatus(record.id) },
+                                enabled = hubAuthenticated,
+                                variant = OmniButtonVariant.Ghost) {
                                 Text("Check Hub receipt")
                             }
                         }
                     }
                 }
                 if (records.size > 8) {
-                    TextButton(onClick = { showAll = !showAll }) {
+                    OmniButton(onClick = { showAll = !showAll }, variant = OmniButtonVariant.Ghost) {
                         Text(if (showAll) "Show fewer" else "Show all ${records.size} commands")
                     }
                 }

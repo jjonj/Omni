@@ -1,12 +1,19 @@
 package com.omni.sync.ui.screen
 
 import android.os.Build
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.omni.sync.viewmodel.MainViewModel
+import omni.ui.OmniCard
+import omni.ui.OmniColors
+import omni.ui.StatusDot
+import omni.ui.Tone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -15,7 +22,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
+import java.util.Locale
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
 
 private data class CalendarItem(val title: String, val startsAt: String?, val endsAt: String?, val allDay: Boolean)
 private data class CalendarPreview(val ongoing: List<CalendarItem>, val next: CalendarItem?)
@@ -82,32 +91,54 @@ fun CalendarDashboardCard(mainViewModel: MainViewModel, isConnected: Boolean) {
         } while (true)
     }
 
-    Card(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Calendar", style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = { refreshKey++ }, enabled = isConnected) { Text("Refresh") }
+    OmniCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Calendar", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            OmniButton(
+                onClick = { refreshKey++ }, enabled = isConnected,
+                variant = OmniButtonVariant.Ghost) { Text("Refresh") }
+        }
+        val events = preview
+        when {
+            !isConnected && events == null -> CalendarNote("Connect to OmniHub to see your next events.")
+            events == null && error != null -> CalendarNote("Couldn't load the calendar: $error", OmniColors.Bad)
+            events == null -> {
+                // Skeleton shaped like one event while the first load runs.
+                Box(Modifier.padding(top = 6.dp).fillMaxWidth(0.6f).height(14.dp).background(OmniColors.Surface2, MaterialTheme.shapes.extraSmall))
+                Box(Modifier.padding(top = 6.dp).fillMaxWidth(0.35f).height(12.dp).background(OmniColors.Surface2, MaterialTheme.shapes.extraSmall))
             }
-            if (!isConnected && preview == null) {
-                Text("Connect to OmniHub to view calendar events.", style = MaterialTheme.typography.bodySmall)
-            } else if (preview == null) {
-                Text(error ?: "Loading calendar…", style = MaterialTheme.typography.bodySmall)
-            } else {
-                preview?.let { events ->
-                    events.ongoing.forEach { event ->
-                        Text("Now: ${event.title}", style = MaterialTheme.typography.bodyMedium)
-                        Text(if (event.allDay) "All day" else "Until ${formatCalendarTime(event.endsAt, false)}", style = MaterialTheme.typography.bodySmall)
-                    }
-                    events.next?.let { event ->
-                        Text("Next: ${event.title}", style = MaterialTheme.typography.bodyMedium)
-                        Text(formatCalendarTime(event.startsAt, event.allDay), style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (events.ongoing.isEmpty() && events.next == null) {
-                        Text("No upcoming events found.", style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (error != null) Text("Last refresh failed: $error", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                events.ongoing.forEach { event ->
+                    CalendarRow("Now", event.title, if (event.allDay) "All day" else "Until ${formatCalendarTime(event.endsAt, false)}", Tone.Accent)
                 }
+                events.next?.let { event ->
+                    CalendarRow("Next", event.title, formatCalendarTime(event.startsAt, event.allDay), Tone.Neutral)
+                }
+                if (events.ongoing.isEmpty() && events.next == null) CalendarNote("Nothing coming up.")
+                if (error != null) CalendarNote("Last refresh failed: $error", OmniColors.Bad)
             }
         }
     }
+}
+
+/** One event: status dot, title, and when (time in mono since it's data). */
+@Composable
+private fun CalendarRow(label: String, title: String, time: String, tone: Tone) {
+    Row(verticalAlignment = Alignment.Top) {
+        StatusDot(tone, Modifier.padding(top = 6.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                "$label, $time",
+                style = MaterialTheme.typography.bodySmall,
+                color = OmniColors.Muted
+            )
+        }
+    }
+}
+
+@Composable
+private fun CalendarNote(text: String, color: androidx.compose.ui.graphics.Color = OmniColors.Muted) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = color)
 }

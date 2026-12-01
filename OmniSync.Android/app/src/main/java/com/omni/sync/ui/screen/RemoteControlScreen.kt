@@ -136,6 +136,8 @@ import com.omni.sync.utils.WindowsKeyCodes.VK_9
 import android.content.res.Configuration
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
 
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -372,7 +374,7 @@ fun MacroGridPanel(
                 Spacer(Modifier.height(16.dp))
                 Text("No macros defined", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
-                Button(onClick = { mainViewModel.navigateTo(com.omni.sync.viewmodel.AppScreen.MACRO_MANAGER) }) {
+                OmniButton(onClick = { mainViewModel.navigateTo(com.omni.sync.viewmodel.AppScreen.MACRO_MANAGER) }, variant = OmniButtonVariant.Primary) {
                     Text("Manage Macros")
                 }
             }
@@ -484,10 +486,9 @@ fun MacroGridPanel(
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(macroProgress!!, style = MaterialTheme.typography.titleMedium)
                         Spacer(modifier = Modifier.height(24.dp))
-                        Button(
+                        OmniButton(
                             onClick = { macroProgress = null },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                        ) {
+                            variant = OmniButtonVariant.Danger) {
                             Text("Stop")
                         }
                     }
@@ -783,13 +784,11 @@ fun TrackpadArea(
                     ),
                 contentScale = ContentScale.Fit
             )
-            FilledTonalButton(
+            OmniButton(
                 onClick = {
                     signalRClient.sendPayload("MOUSE_MONITOR_POINT", mapOf("Monitor" to monitorIndex, "X" to 0.5, "Y" to 0.5))
                 },
-                modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-            ) {
+                modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)) {
                 Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(5.dp))
                 Text("Find cursor", style = MaterialTheme.typography.labelSmall)

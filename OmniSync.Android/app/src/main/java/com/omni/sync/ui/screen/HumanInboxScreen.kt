@@ -21,6 +21,8 @@ import com.omni.sync.data.repository.HumanInboxEntry
 import com.omni.sync.data.repository.HumanInboxSnapshot
 import com.omni.sync.data.repository.SignalRClient
 import kotlinx.coroutines.launch
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
 
 /**
  * Read-only projection of human@kernel through the authenticated OmniHub bridge.
@@ -61,13 +63,13 @@ fun HumanInboxScreen(signalRClient: SignalRClient, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Color(0xFF182B40).copy(alpha = 0.2f))) {
         Row(Modifier.fillMaxWidth().background(Color(0xFF182B40)).padding(12.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onBack) { Text("Back") }
+            OmniButton(onClick = onBack, variant = OmniButtonVariant.Ghost) { Text("Back") }
             Column(Modifier.weight(1f)) {
                 Text("Human Inbox", color = Color(0xFF8FC7E9),
                     style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("human@kernel · T3 / OpenRig", style = MaterialTheme.typography.labelSmall)
             }
-            TextButton(onClick = { scope.launch { refresh() } }, enabled = authenticated && !refreshing) {
+            OmniButton(onClick = { scope.launch { refresh() } }, enabled = authenticated && !refreshing, variant = OmniButtonVariant.Ghost) {
                 Text("Refresh")
             }
         }
@@ -160,7 +162,7 @@ private fun HumanInboxCard(
             }
             val link = entry.deepLink
             if (link != null && (link.startsWith("https://") || link.startsWith("http://"))) {
-                TextButton(onClick = onOpen, contentPadding = PaddingValues(0.dp)) {
+                OmniButton(onClick = onOpen, variant = OmniButtonVariant.Ghost) {
                     Text("Open source")
                 }
             }

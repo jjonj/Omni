@@ -1,5 +1,6 @@
 package com.omni.sync.ui.components
 
+import omni.ui.OmniSwitch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -102,7 +103,7 @@ fun ReaderSettingsOverlay(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Invert PDF Colors (Image-based)", style = MaterialTheme.typography.labelLarge)
-                Switch(
+                OmniSwitch(
                     checked = theme.invertPdf,
                     onCheckedChange = { onChecked -> onThemeChange(theme.copy(invertPdf = onChecked)) }
                 )

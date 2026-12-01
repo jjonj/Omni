@@ -21,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.omni.sync.data.taskboard.TaskBoardOfflineDrafts
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
 
 /**
  * OW-0023: PC/phone conflicts are explicit and both versions remain available.
@@ -62,11 +64,12 @@ fun PendingPhoneTaskEditsDialog(
                         if (draft.explanation != null)
                             Text(draft.explanation, style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = {
+                            OmniButton(onClick = {
                                 inspecting = if (inspecting == draft.operationId) null else draft.operationId
-                            }) { Text(if (selected?.operationId == draft.operationId) "Hide versions" else "Compare versions") }
+                            },
+                                variant = OmniButtonVariant.Ghost) { Text(if (selected?.operationId == draft.operationId) "Hide versions" else "Compare versions") }
                             if (draft.state == "draft") {
-                                TextButton(enabled = !busy, onClick = { onRetryExact(draft.operationId) }) {
+                                OmniButton(enabled = !busy, onClick = { onRetryExact(draft.operationId) }, variant = OmniButtonVariant.Ghost) {
                                     Text("Check/retry same ID")
                                 }
                             }
@@ -89,6 +92,6 @@ fun PendingPhoneTaskEditsDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onClose) { Text("Close") } }
+        confirmButton = { OmniButton(onClick = onClose, variant = OmniButtonVariant.Primary) { Text("Close") } }
     )
 }

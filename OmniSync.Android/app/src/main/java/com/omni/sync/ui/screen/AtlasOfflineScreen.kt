@@ -43,6 +43,8 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.text.DateFormat
 import java.util.Date
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
 
 private const val ATLAS_LOCAL_URL = "https://appassets.androidplatform.net/wartribes-atlas/magazine.html"
 private const val ATLAS_LOCAL_PATH = "/wartribes-atlas/"
@@ -156,9 +158,9 @@ fun AtlasOfflineScreen(
                 status?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
             }
             if (latest != null && latest?.id != opened?.id) {
-                TextButton(onClick = { opened = latest }) { Text("View update") }
+                OmniButton(onClick = { opened = latest }, variant = OmniButtonVariant.Ghost) { Text("View update") }
             } else {
-                TextButton(enabled = !syncing, onClick = { retry++ }) {
+                OmniButton(enabled = !syncing, onClick = { retry++ }, variant = OmniButtonVariant.Ghost) {
                     Text(if (syncing) "Syncing" else "Sync")
                 }
             }
@@ -169,7 +171,7 @@ fun AtlasOfflineScreen(
             Column(modifier = Modifier.fillMaxSize().padding(24.dp)) {
                 Text("Atlas is not saved yet", style = MaterialTheme.typography.titleMedium)
                 Text("Connect once and Atlas will save all chapters and images automatically. Afterwards it opens without your PC or Internet.")
-                Button(enabled = !syncing, onClick = { retry++ }) { Text("Download Atlas") }
+                OmniButton(enabled = !syncing, onClick = { retry++ }, variant = OmniButtonVariant.Primary) { Text("Download Atlas") }
             }
         } else {
             // A change of snapshot only replaces the reader when the user chooses

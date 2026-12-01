@@ -1,5 +1,6 @@
 package com.omni.sync.ui.screen
 
+import omni.ui.OmniSwitch
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -33,6 +34,8 @@ import android.app.Activity
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -144,20 +147,21 @@ fun SettingsScreen(
                     Text("Quick Actions", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
+                        OmniButton(
                             onClick = { signalRClient.executeCommand("D:\\SSDProjects\\Omni\\Omni.Other\\OmniPower\\OmniShutdown.exe") },
                             modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                        ) {
+                            contentPadding = PaddingValues(horizontal = 4.dp),
+                            variant = OmniButtonVariant.Danger) {
                             Text("Shutdown", fontSize = 10.sp)
                         }
-                        Button(
+                        OmniButton(
                             onClick = { signalRClient.executeCommand("B:\\GDrive\\Tools\\05 Automation\\sleep.bat") },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 4.dp)
                         ) {
                             Text("Sleep", fontSize = 10.sp)
                         }
-                        Button(
+                        OmniButton(
                             onClick = { 
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                 val clipData = clipboard.primaryClip
@@ -170,28 +174,25 @@ fun SettingsScreen(
                                 }
                             },
                             modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)
-                        ) {
+                            contentPadding = PaddingValues(horizontal = 4.dp)) {
                             Text("AI Scan", fontSize = 10.sp)
                         }
-                        Button(
+                        OmniButton(
                             onClick = {
                                 signalRClient.requestVoiceCapture(com.omni.sync.data.repository.SignalRClient.VoiceMode.JARVIS)
                             },
                             modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                        ) {
+                            contentPadding = PaddingValues(horizontal = 4.dp)) {
                             Icon(Icons.Default.Mic, null, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("Jarvis", fontSize = 10.sp)
                         }
-                        Button(
+                        OmniButton(
                             onClick = {
                                 signalRClient.requestVoiceCapture(com.omni.sync.data.repository.SignalRClient.VoiceMode.TYPE)
                             },
                             modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)
-                        ) {
+                            contentPadding = PaddingValues(horizontal = 4.dp)) {
                             Icon(Icons.Default.Mic, null, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("Type", fontSize = 10.sp)
@@ -245,7 +246,7 @@ fun SettingsScreen(
                     Text("For slow or interrupted Wi-Fi: longer waits, fewer background refreshes and visible command receipts.",
                         style = MaterialTheme.typography.bodySmall)
                 }
-                Switch(
+                OmniSwitch(
                     checked = appConfig.unstableInternetMode,
                     onCheckedChange = { enabled ->
                         mainViewModel.updateConfig { it.copy(unstableInternetMode = enabled) }
@@ -292,15 +293,16 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = {
+                OmniButton(onClick = {
                     val hubUrl = appConfig.hubUrl
                     val baseUrl = hubUrl.substringBeforeLast("/")
                     mainViewModel.openUrlOnPhone("$baseUrl/Settings.html")
-                }) {
+                },
+                    variant = OmniButtonVariant.Ghost) {
                     Text("Manage Hub (Hotkeys, Exes)")
                 }
 
-                Button(
+                OmniButton(
                     onClick = {
                         appConfig.hubUrl = hubUrl
                         appConfig.wanIp = wanIp
@@ -315,11 +317,9 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            Button(
+            OmniButton(
                 onClick = { mainViewModel.fetchHubLogs(signalRClient) },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)
-            ) {
+                modifier = Modifier.fillMaxWidth()) {
                 Text("Fetch Hub Log")
             }
             
@@ -334,7 +334,7 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text("Swipe between main screens")
-                Switch(
+                OmniSwitch(
                     checked = appConfig.swipeNavigationEnabled,
                     onCheckedChange = {
                         appConfig.swipeNavigationEnabled = it
@@ -397,7 +397,7 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text("Randomize playlist order")
-                Switch(
+                OmniSwitch(
                     checked = videoPlaylistRandom,
                     onCheckedChange = { 
                         videoPlaylistRandom = it
@@ -438,7 +438,7 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text("Cortex activity notifications")
-                Switch(
+                OmniSwitch(
                     checked = cortexNotificationsEnabled,
                     onCheckedChange = { 
                         cortexNotificationsEnabled = it
@@ -471,11 +471,9 @@ fun SettingsScreen(
 
             var showTemplatesEditor by remember { mutableStateOf(false) }
             
-            Button(
+            OmniButton(
                 onClick = { showTemplatesEditor = true },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
-            ) {
+                modifier = Modifier.fillMaxWidth()) {
                 Text("Edit Block Definitions")
             }
             
@@ -500,7 +498,7 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Button(
+            OmniButton(
                 onClick = {
                     appConfig.cortexWakeTime = cortexWakeTime
                     appConfig.cortexTemplatesJson = if (cortexTemplatesJson.isBlank()) null else cortexTemplatesJson
@@ -627,7 +625,7 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text("Keyboard Sound")
-                Switch(
+                OmniSwitch(
                     checked = appConfig.keyboardSoundEnabled,
                     onCheckedChange = { 
                         appConfig.keyboardSoundEnabled = it
@@ -642,7 +640,7 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text("Show Keyboard Number Row")
-                Switch(
+                OmniSwitch(
                     checked = appConfig.showKeyboardNumberRow,
                     onCheckedChange = { 
                         appConfig.showKeyboardNumberRow = it
@@ -657,7 +655,7 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text("Overlay Floating Icon")
-                Switch(
+                OmniSwitch(
                     checked = appConfig.overlayEnabled,
                     onCheckedChange = { 
                         appConfig.overlayEnabled = it
@@ -727,11 +725,10 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Button(
+            OmniButton(
                 onClick = { filesViewModel.clearAllCaches() },
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-            ) {
+                variant = OmniButtonVariant.Danger) {
                 Text("Clear All Local Caches")
             }
 
@@ -756,41 +753,37 @@ fun SettingsScreen(
                         Text("This permanently deletes ALL encrypted files and removes the password and encryption keys. This cannot be undone. You can then set a new password.")
                     },
                     confirmButton = {
-                        Button(
+                        OmniButton(
                             onClick = {
                                 filesViewModel.hardResetPassword()
                                 showResetDialog = false
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                        ) {
+                            variant = OmniButtonVariant.Danger) {
                             Text("Delete Everything & Reset")
                         }
                     },
                     dismissButton = {
-                        TextButton(onClick = { showResetDialog = false }) { Text("Cancel") }
+                        OmniButton(onClick = { showResetDialog = false }, variant = OmniButtonVariant.Ghost) { Text("Cancel") }
                     }
                 )
             }
 
             if (isPasswordSet) {
                 Text("Global password is set", color = Color.Gray, fontSize = 14.sp)
-                Button(
+                OmniButton(
                     onClick = { showPasswordDialog = true },
-                    modifier = Modifier.padding(top = 8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
-                ) {
+                    modifier = Modifier.padding(top = 8.dp)) {
                     Text("Change Password")
                 }
-                Button(
+                OmniButton(
                     onClick = { showResetDialog = true },
                     modifier = Modifier.padding(top = 8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) {
+                    variant = OmniButtonVariant.Danger) {
                     Text("Forgot Password? Hard Reset")
                 }
             } else {
                 Text("No global password set", color = Color.Gray, fontSize = 14.sp)
-                Button(
+                OmniButton(
                     onClick = { showPasswordDialog = true },
                     modifier = Modifier.padding(top = 8.dp)
                 ) {
@@ -824,7 +817,7 @@ fun SettingsScreen(
                         }
                     },
                     confirmButton = {
-                        Button(onClick = {
+                        OmniButton(onClick = {
                             if (newPassword.isNotBlank()) {
                                 if (filesViewModel.setGlobalPassword(if (isPasswordSet) oldPassword else null, newPassword)) {
                                     showPasswordDialog = false
@@ -834,12 +827,13 @@ fun SettingsScreen(
                                     // Error handled in setGlobalPassword (adds log)
                                 }
                             }
-                        }) {
+                        },
+                            variant = OmniButtonVariant.Primary) {
                             Text("Save")
                         }
                     },
                     dismissButton = {
-                        TextButton(onClick = { showPasswordDialog = false; oldPassword = ""; newPassword = "" }) {
+                        OmniButton(onClick = { showPasswordDialog = false; oldPassword = ""; newPassword = "" }, variant = OmniButtonVariant.Ghost) {
                             Text("Cancel")
                         }
                     }
@@ -858,7 +852,7 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 6.dp, bottom = 8.dp)
             )
-            OutlinedButton(onClick = {
+            OmniButton(onClick = {
                 context.startActivity(
                     Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -984,7 +978,7 @@ fun SettingsScreen(
                 )
             },
             confirmButton = {
-                Button(onClick = {
+                OmniButton(onClick = {
                     if (pathInput.isNotBlank()) {
                         val newActions = notificationActions.toMutableList()
                         val id = java.util.UUID.randomUUID().toString()
@@ -994,12 +988,13 @@ fun SettingsScreen(
                         showPathPrompt = false
                         pathInput = ""
                     }
-                }) {
+                },
+                    variant = OmniButtonVariant.Primary) {
                     Text("Add")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showPathPrompt = false; pathInput = "" }) {
+                OmniButton(onClick = { showPathPrompt = false; pathInput = "" }, variant = OmniButtonVariant.Ghost) {
                     Text("Cancel")
                 }
             }

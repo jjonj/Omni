@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -46,6 +47,24 @@ import com.omni.sync.utils.ReminderDelivery
 import com.omni.sync.viewmodel.MainViewModel
 import com.omni.sync.data.repository.SignalRClient
 import com.omni.sync.data.repository.ReminderData
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
+import omni.ui.OmniCard
+import omni.ui.OmniColors
+import omni.ui.OmniIconSwitch
+import omni.ui.OmniSwitch
+import omni.ui.OmniSpace
+import omni.ui.OmniTextField
+import omni.ui.OmniTheme
+import omni.ui.SectionLabel
+import omni.ui.StatusBadge
+import omni.ui.Tone
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -132,16 +151,13 @@ fun AlarmScreen(
     signalRClient: SignalRClient,
     onBack: () -> Unit
 ) {
-    MaterialTheme(colorScheme = darkColorScheme(
-        primary = Color(0xFF8BAAC4), onPrimary = Color(0xFF07111B),
-        primaryContainer = Color(0xFF20394F), onPrimaryContainer = Color(0xFFCDDCE8),
-        secondaryContainer = Color(0xFF192B3B), onSecondaryContainer = Color(0xFFBCCDDC),
-        background = Color(0xFF05080C), surface = Color(0xFF0C1118),
-        surfaceVariant = Color(0xFF141D28), onSurface = Color(0xFFD0D6DF),
-        onSurfaceVariant = Color(0xFF9BA8B7),
-        error = Color(0xFF74363F), onError = Color(0xFFF4DADD)
-    )) {
-        AlarmScreenContent(mainViewModel, signalRClient, onBack)
+    // OmniUI, scoped to this screen.
+    // Job: set tomorrow's wake-up and tell the phone you're still awake.
+    // Primary action: Still awake (or Dismiss alarm while ringing). Highlight: the first enabled alarm card (glow).
+    OmniTheme {
+        Surface(color = OmniColors.Bg, contentColor = OmniColors.Text) {
+            AlarmScreenContent(mainViewModel, signalRClient, onBack)
+        }
     }
 }
 
@@ -386,293 +402,243 @@ private fun AlarmScreenContent(
         val sessions = com.omni.sync.utils.AlarmStatistics.load(context)
         AlertDialog(
             onDismissRequest = { showStatistics = false },
-            title = { Text("Alarm 1 statistics") },
+            title = { Text("Alarm 1 history") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    if (sessions.isEmpty()) Text("No dismissed alarms yet")
+                    if (sessions.isEmpty()) Text("No dismissed alarms yet.", color = OmniColors.Muted)
                     sessions.reversed().forEach { session ->
-                        Text("${SimpleDateFormat("EEE d MMM HH:mm", Locale.getDefault()).format(Date(session.firstRing))}: ${session.rings} rings · ${(session.dismissedAt - session.firstRing) / 60_000} min until dismissal")
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            Text(
+                                SimpleDateFormat("EEE d MMM HH:mm", Locale.getDefault()).format(Date(session.firstRing)),
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                color = OmniColors.Faint, modifier = Modifier.padding(end = OmniSpace.S2)
+                            )
+                            Text(
+                                "${session.rings} rings, dismissed after ${(session.dismissedAt - session.firstRing) / 60_000} min",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showStatistics = false }) { Text("Close") } }
+            confirmButton = { OmniButton(onClick = { showStatistics = false }, variant = OmniButtonVariant.Primary) { Text("Close") } }
         )
     }
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Alarm") },
-                actions = { TextButton(onClick = { showStatistics = true }) { Text("Statistics") } },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
-                    }
-                }
-            )
-        }
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .padding(horizontal = 16.dp)
-        ) {
-            // Dismiss Button when ringing or snoozing - PINNED AT TOP
+    // Same callbacks for reminders and tasks.
+    val reminderRow: @Composable (ReminderData) -> Unit = { reminder ->
+        OmniReminderRow(
+            reminder = reminder,
+            nowMillis = currentTime,
+            onDone = { signalRClient.completeReminder(reminder.id) },
+            onDismiss = { signalRClient.dismissReminder(reminder.id) },
+            onSnooze = { signalRClient.snoozeReminder(reminder.id, 10) },
+            onReschedule = { signalRClient.postponeReminder(reminder.id, it) },
+            onPostpone = {
+                val tomorrow = OffsetDateTime.now()
+                    .plusDays(1)
+                    .withSecond(0)
+                    .withNano(0)
+                    .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+                signalRClient.postponeReminder(reminder.id, tomorrow)
+            }
+        )
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        AlarmTopBar(onBack = onBack, onHistory = { showStatistics = true })
+
+        // Pinned panel: Dismiss while ringing/snoozing, otherwise Still awake.
+        Column(Modifier.fillMaxWidth().padding(horizontal = OmniSpace.S4).padding(bottom = OmniSpace.S2)) {
             if (isRinging || isSnoozing) {
                 val dismissText = if (com.omni.sync.utils.AlarmScheduler.isBedtimeAlarmId(activeAlarmId))
                     "Time for bed" else activeAlarm?.dismissText
-                
-                Column(
-                    modifier = Modifier.padding(vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (!dismissText.isNullOrBlank()) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = dismissText,
-                                modifier = Modifier.padding(16.dp),
-                                style = MaterialTheme.typography.headlineSmall,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer
-                            )
-                        }
-                    }
 
-                    Button(
-                        onClick = { 
-                            // Try to find the actual ringing alarm from service if possible, 
-                            // or fallback to the one enabled in UI
-                            AlarmService.stopAlarm(context, activeAlarmId, isActiveAlarmRepeating)
-                        },
-                        modifier = Modifier.fillMaxWidth().height(64.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                    ) {
-                        Text(if (isRinging) "DISMISS ALARM" else "CANCEL SNOOZE", style = MaterialTheme.typography.headlineSmall)
-                    }
-                }
-            }
-
-            val wakeAlarms = alarms.filter { it.enabled && it.isWakeAlarm }
-            val imminentWakeAlarms = wakeAlarms.map { alarm ->
-                alarm to com.omni.sync.utils.WakeAlarmActions.nextTrigger(alarm, currentTime)
-            }.filter { (_, at) -> at > currentTime && at - currentTime <= 12L * 60 * 60 * 1000 }
-            // Still Awake also starts the media timer when there is no enabled wake alarm.
-            if (!isRinging && !isSnoozing) {
-                Button(
-                    onClick = { com.omni.sync.utils.WakeAlarmActions.stillAwake(context) },
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).height(64.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                ) { Text("STILL AWAKE", style = MaterialTheme.typography.headlineSmall) }
-
-                val todayWakeAlarm = imminentWakeAlarms.firstOrNull { (_, triggerTime) ->
-                    val trigger = Calendar.getInstance().apply { timeInMillis = triggerTime }
-                    val today = Calendar.getInstance().apply { timeInMillis = currentTime }
-                    trigger.get(Calendar.YEAR) == today.get(Calendar.YEAR) &&
-                        trigger.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR)
-                }
-                if (todayWakeAlarm != null) {
-                    Button(
-                        onClick = { dismissUpcomingAlarm(todayWakeAlarm.first) },
-                        modifier = Modifier.fillMaxWidth().height(56.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                    ) {
-                        Icon(Icons.Default.AlarmOff, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("DISMISS TODAY", style = MaterialTheme.typography.titleMedium)
-                    }
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Spacer(Modifier.height(if (isRinging || isSnoozing) 0.dp else 16.dp))
-                
-                alarms.forEachIndexed { index, storedAlarm ->
-                    val alarm = storedAlarm.resolvedForNextTrigger()
-                    key(alarm.id) {
-                        AlarmCard(
-                            alarmNumber = index + 1,
-                            alarm = alarm,
-                            targetAlarm = storedAlarm,
-                            gradualDefaults = config,
-                            onAlarmChange = { updateSchedule(alarm.id, it) },
-                            onRepeatChangeScopeChange = { updateRepeatChangeScope(alarm.id, it) },
-                            onDelete = {
-                                AlarmScheduler.cancelAlarm(context, alarm.id)
-                                val updatedAlarms = alarms.filterNot { it.id == alarm.id }
-                                alarms = updatedAlarms
-                                saveAlarms(updatedAlarms)
-                            },
-                            availableSounds = availableAlarmSounds,
-                            timeFormat = timeFormat,
-                            onShowTimePicker = { editingTarget = false; showTimePicker = alarm.id },
-                            onShowTargetPicker = { editingTarget = true; showTimePicker = alarm.id },
-                            onShowDatePicker = { showDatePicker = alarm.id },
-                            onShowSoundPicker = { showSoundPicker = alarm.id },
-                            hideOptionsWhenDisabled = index > 0,
-                            macros = appConfig.macros,
-                            quickActions = appConfig.notificationActions.ifEmpty {
-                                mainViewModel.configManager.getDefaultNotificationActions()
-                            }
-                        )
-                    }
-                }
-
-                if (omniTimeSensitive.isNotEmpty()) {
-                    Text(
-                        "Omni reminders",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    omniTimeSensitive.forEach { reminder ->
-                        key("omni-reminder-${reminder.id}") {
-                            OmniReminderCard(
-                                reminder = reminder,
-                                nowMillis = currentTime,
-                                onDone = { signalRClient.completeReminder(reminder.id) },
-                                onDismiss = { signalRClient.dismissReminder(reminder.id) },
-                                onSnooze = { signalRClient.snoozeReminder(reminder.id, 10) },
-                                onReschedule = { signalRClient.postponeReminder(reminder.id, it) },
-                                onPostpone = {
-                                    val tomorrow = OffsetDateTime.now()
-                                        .plusDays(1)
-                                        .withSecond(0)
-                                        .withNano(0)
-                                        .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
-                                    signalRClient.postponeReminder(reminder.id, tomorrow)
-                                }
-                            )
-                        }
-                    }
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        val id = AlarmStore.nextId(alarms)
-                        val updatedAlarms = alarms + AlarmData(id = id)
-                        alarms = updatedAlarms
-                        saveAlarms(updatedAlarms)
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Add Alarm")
-                }
-                
-                Card(modifier = Modifier.fillMaxWidth()) {
+                OmniCard(Modifier.fillMaxWidth().padding(vertical = OmniSpace.S3), glow = true) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(OmniSpace.S3)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.VolumeUp, "Settings")
-                            Text("Global Gradual Settings", style = MaterialTheme.typography.titleMedium)
-                        }
-                        HorizontalDivider()
-                        
-                        AdjustableSettingRow("Initial Volume: ${config.initialVolume}%", config.initialVolume, { config = config.copy(initialVolume = it); saveAlarms() }, 0, 100)
-                        AdjustableSettingRow("Alarm Duration: ${config.alarmDuration}s", config.alarmDuration, { config = config.copy(alarmDuration = it); saveAlarms() }, 1, 300)
-                        AdjustableSettingRow("Auto-Snooze: ${config.snoozeDuration}m", config.snoozeDuration, { config = config.copy(snoozeDuration = it); saveAlarms() }, 1, 60)
-                        AdjustableSettingRow("Volume Increase: +${config.volumeIncrement}%", config.volumeIncrement, { config = config.copy(volumeIncrement = it); saveAlarms() }, 1, 20)
-                        AdjustableSettingRow("Max Repetitions: ${config.maxRepetitions}", config.maxRepetitions, { config = config.copy(maxRepetitions = it); saveAlarms() }, 1, 20)
-                    }
-                }
-
-                if (omniTasks.isNotEmpty()) {
-                    HorizontalDivider()
-                    Text(
-                        "Tasks",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    omniTasks.forEach { reminder ->
-                        key("omni-task-${reminder.id}") {
-                            OmniReminderCard(
-                                reminder = reminder,
-                                nowMillis = currentTime,
-                                onDone = { signalRClient.completeReminder(reminder.id) },
-                                onDismiss = { signalRClient.dismissReminder(reminder.id) },
-                                onSnooze = { signalRClient.snoozeReminder(reminder.id, 10) },
-                                onReschedule = { signalRClient.postponeReminder(reminder.id, it) },
-                                onPostpone = {
-                                    val tomorrow = OffsetDateTime.now()
-                                        .plusDays(1)
-                                        .withSecond(0)
-                                        .withNano(0)
-                                        .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
-                                    signalRClient.postponeReminder(reminder.id, tomorrow)
-                                }
+                        StatusBadge(if (isRinging) "Ringing" else "Snoozing", if (isRinging) Tone.Accent else Tone.Warn)
+                        if (!dismissText.isNullOrBlank()) {
+                            Text(
+                                dismissText,
+                                style = MaterialTheme.typography.headlineSmall,
+                                textAlign = TextAlign.Center,
+                                color = OmniColors.Text
                             )
                         }
-                    }
-                }
-
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text("Calendar alert tiers", style = MaterialTheme.typography.titleSmall)
-                        Text("Omni task — a task notification; no ringing alarm.", style = MaterialTheme.typography.bodySmall)
-                        Text("Omni reminder — gradual alarm: starts quiet and repeats louder until dismissed.", style = MaterialTheme.typography.bodySmall)
-                        Text("Omni alarm — immediate full-volume alarm.", style = MaterialTheme.typography.bodySmall)
-                        Text("Temporary trial: every calendar event is treated as an Omni reminder, including all-day events. This requires the updated Hub to be running.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-
-                // --- Permissions Check ---
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-                    if (!android.provider.Settings.canDrawOverlays(context)) {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                        OmniButton(
+                            onClick = { AlarmService.stopAlarm(context, activeAlarmId, isActiveAlarmRepeating) },
+                            modifier = Modifier.fillMaxWidth().height(64.dp),
+                            variant = OmniButtonVariant.Primary
                         ) {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    "Permission Required",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                                Text(
-                                    "To force open the alarm screen when it triggers, please grant 'Display over other apps' permission.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                                Button(
-                                    onClick = {
-                                        val intent = Intent(
-                                            android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                            Uri.parse("package:${context.packageName}")
-                                        )
-                                        context.startActivity(intent)
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text("Grant Permission")
-                                }
-                            }
+                            Text(if (isRinging) "Dismiss alarm" else "Cancel snooze", style = MaterialTheme.typography.titleLarge)
                         }
                     }
                 }
-                
-                Spacer(Modifier.height(16.dp))
+            } else {
+                val wakeAlarms = alarms.filter { it.enabled && it.isWakeAlarm }
+                val todayWakeAlarm = wakeAlarms.map { alarm ->
+                    alarm to com.omni.sync.utils.WakeAlarmActions.nextTrigger(alarm, currentTime)
+                }.filter { (_, at) -> at > currentTime && at - currentTime <= 12L * 60 * 60 * 1000 }
+                    .firstOrNull { (_, triggerTime) ->
+                        val trigger = Calendar.getInstance().apply { timeInMillis = triggerTime }
+                        val today = Calendar.getInstance().apply { timeInMillis = currentTime }
+                        trigger.get(Calendar.YEAR) == today.get(Calendar.YEAR) &&
+                            trigger.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR)
+                    }
+
+                // Still Awake also starts the media timer when there is no enabled wake alarm.
+                OmniButton(
+                    onClick = { com.omni.sync.utils.WakeAlarmActions.stillAwake(context) },
+                    modifier = Modifier.fillMaxWidth().padding(top = OmniSpace.S2).height(64.dp),
+                    variant = OmniButtonVariant.Primary
+                ) { Text("Still awake", style = MaterialTheme.typography.titleLarge) }
+
+                if (todayWakeAlarm != null) {
+                    OmniButton(
+                        onClick = { dismissUpcomingAlarm(todayWakeAlarm.first) },
+                        modifier = Modifier.fillMaxWidth().padding(top = OmniSpace.S2),
+                        variant = OmniButtonVariant.Danger
+                    ) {
+                        Icon(Icons.Default.AlarmOff, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(OmniSpace.S2))
+                        Text("Dismiss today's alarm, at ${timeFormat.format(Date(todayWakeAlarm.second))}")
+                    }
+                }
             }
         }
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = OmniSpace.S4),
+            verticalArrangement = Arrangement.spacedBy(OmniSpace.S3)
+        ) {
+            Spacer(Modifier.height(OmniSpace.S2))
+            SectionLabel("Alarms")
+
+            // The first enabled alarm is the one that matters most tonight, so it gets the glow.
+            val highlightId = alarms.firstOrNull { it.enabled }?.id
+            alarms.forEachIndexed { index, storedAlarm ->
+                val alarm = storedAlarm.resolvedForNextTrigger()
+                key(alarm.id) {
+                    AlarmCard(
+                        alarmNumber = index + 1,
+                        alarm = alarm,
+                        targetAlarm = storedAlarm,
+                        gradualDefaults = config,
+                        onAlarmChange = { updateSchedule(alarm.id, it) },
+                        onRepeatChangeScopeChange = { updateRepeatChangeScope(alarm.id, it) },
+                        onDelete = {
+                            AlarmScheduler.cancelAlarm(context, alarm.id)
+                            val updatedAlarms = alarms.filterNot { it.id == alarm.id }
+                            alarms = updatedAlarms
+                            saveAlarms(updatedAlarms)
+                        },
+                        availableSounds = availableAlarmSounds,
+                        timeFormat = timeFormat,
+                        onShowTimePicker = { editingTarget = false; showTimePicker = alarm.id },
+                        onShowTargetPicker = { editingTarget = true; showTimePicker = alarm.id },
+                        onShowDatePicker = { showDatePicker = alarm.id },
+                        onShowSoundPicker = { showSoundPicker = alarm.id },
+                        hideOptionsWhenDisabled = index > 0,
+                        highlighted = storedAlarm.id == highlightId,
+                        macros = appConfig.macros,
+                        quickActions = appConfig.notificationActions.ifEmpty {
+                            mainViewModel.configManager.getDefaultNotificationActions()
+                        }
+                    )
+                }
+            }
+            if (alarms.isEmpty()) {
+                Text("No alarms yet. Add one to set a wake-up time.", style = MaterialTheme.typography.bodyMedium, color = OmniColors.Muted)
+            }
+
+            OmniButton(
+                onClick = {
+                    val id = AlarmStore.nextId(alarms)
+                    val updatedAlarms = alarms + AlarmData(id = id)
+                    alarms = updatedAlarms
+                    saveAlarms(updatedAlarms)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                variant = OmniButtonVariant.Ghost
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(OmniSpace.S2))
+                Text("Add alarm")
+            }
+
+            ReminderGroup("Reminders", omniTimeSensitive, reminderRow)
+            ReminderGroup("Tasks", omniTasks, reminderRow)
+
+            // --- Permissions Check ---
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M &&
+                !android.provider.Settings.canDrawOverlays(context)
+            ) {
+                OmniCard(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Permission needed", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        StatusBadge("Missing", Tone.Bad)
+                    }
+                    Text(
+                        "To open the alarm screen when it rings, allow OmniSync to display over other apps.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OmniColors.Muted,
+                        modifier = Modifier.padding(top = OmniSpace.S1, bottom = OmniSpace.S3)
+                    )
+                    OmniButton(
+                        onClick = {
+                            val intent = Intent(
+                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:${context.packageName}")
+                            )
+                            context.startActivity(intent)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        variant = OmniButtonVariant.Secondary
+                    ) { Text("Open permission settings") }
+                }
+            }
+
+            Spacer(Modifier.height(OmniSpace.S2))
+            SectionLabel("Gradual wake defaults")
+            OmniCard(Modifier.fillMaxWidth()) {
+                Text(
+                    "Starts quiet and gets louder each round. Used by every alarm without its own settings.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = OmniColors.Muted,
+                    modifier = Modifier.padding(bottom = OmniSpace.S2)
+                )
+                AdjustableSettingRow("Initial volume", "${config.initialVolume}%", config.initialVolume, { config = config.copy(initialVolume = it); saveAlarms() }, 0, 100)
+                AdjustableSettingRow("Ring length", "${config.alarmDuration}s", config.alarmDuration, { config = config.copy(alarmDuration = it); saveAlarms() }, 1, 300)
+                AdjustableSettingRow("Auto-snooze", "${config.snoozeDuration} min", config.snoozeDuration, { config = config.copy(snoozeDuration = it); saveAlarms() }, 1, 60)
+                AdjustableSettingRow("Volume step", "+${config.volumeIncrement}%", config.volumeIncrement, { config = config.copy(volumeIncrement = it); saveAlarms() }, 1, 20)
+                AdjustableSettingRow("Max rounds", "${config.maxRepetitions}", config.maxRepetitions, { config = config.copy(maxRepetitions = it); saveAlarms() }, 1, 20)
+            }
+
+            OmniCard(Modifier.fillMaxWidth()) {
+                Text("Calendar alert types", style = MaterialTheme.typography.titleSmall)
+                Column(Modifier.padding(top = OmniSpace.S2), verticalArrangement = Arrangement.spacedBy(OmniSpace.S1)) {
+                    TierRow("Task", "A notification only, no ringing.")
+                    TierRow("Reminder", "Gradual alarm: starts quiet, repeats louder until dismissed.")
+                    TierRow("Alarm", "Rings at full volume right away.")
+                }
+                Text(
+                    "Trial: every calendar event is treated as a reminder, including all-day events. Needs the updated Hub.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = OmniColors.Faint,
+                    modifier = Modifier.padding(top = OmniSpace.S2)
+                )
+            }
+
+            Spacer(Modifier.height(OmniSpace.S6))
+        }
     }
-    
+
     showTimePicker?.let { alarmId ->
         val storedAlarm = alarms.firstOrNull { it.id == alarmId }
         val currentAlarm = if (editingTarget) storedAlarm else storedAlarm?.resolvedForNextTrigger()
@@ -781,7 +747,7 @@ private fun AlarmScreenContent(
                 showSoundPicker = null 
                 if (mediaPlayer.isPlaying) mediaPlayer.stop()
             },
-            title = { Text("Select Alarm Sound") },
+            title = { Text("Alarm sound") },
             text = {
                 Column {
                     availableAlarmSounds.forEach { (soundId, soundName) ->
@@ -803,14 +769,114 @@ private fun AlarmScreenContent(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { 
+                OmniButton(onClick = { 
                     showSoundPicker = null 
                     if (mediaPlayer.isPlaying) mediaPlayer.stop()
-                }) { Text("Done") }
+                },
+                    variant = OmniButtonVariant.Primary) { Text("Done") }
             }
         )
     }
 }
+
+/**
+ * Reminders/tasks as compact rows in one card. Lists are sorted by fire time, so the
+ * first rows are the ones due soonest; the rest hide behind "Show all".
+ */
+@Composable
+private fun ReminderGroup(title: String, reminders: List<ReminderData>, row: @Composable (ReminderData) -> Unit, collapsedCount: Int = 5) {
+    if (reminders.isEmpty()) return
+    var showAll by rememberSaveable(title) { mutableStateOf(false) }
+    val shown = if (showAll) reminders else reminders.take(collapsedCount)
+    Row(Modifier.fillMaxWidth().padding(top = OmniSpace.S2), verticalAlignment = Alignment.CenterVertically) {
+        SectionLabel(title, Modifier.weight(1f))
+        if (reminders.size > collapsedCount) {
+            OmniButton(onClick = { showAll = !showAll }, variant = OmniButtonVariant.Ghost) {
+                Text(if (showAll) "Show less" else "Show all ${reminders.size}")
+            }
+        }
+    }
+    OmniCard(Modifier.fillMaxWidth()) {
+        shown.forEachIndexed { i, reminder ->
+            if (i > 0) CardDivider()
+            key(reminder.id) { row(reminder) }
+        }
+    }
+}
+
+/** Top bar for the alarm screen: back, title, and the alarm history dialog. */
+@Composable
+private fun AlarmTopBar(onBack: () -> Unit, onHistory: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = OmniSpace.S1),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = OmniColors.Text) }
+        Text("Alarms", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+        OmniButton(onClick = onHistory, variant = OmniButtonVariant.Ghost) { Text("History") }
+    }
+}
+
+/** One setting with a switch. Subtitle explains the setting or shows its current effect. */
+@Composable
+private fun ToggleRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    subtitle: String? = null,
+    enabled: Boolean = true
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 44.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f).padding(end = OmniSpace.S3)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = if (enabled) OmniColors.Text else OmniColors.Faint)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = OmniColors.Muted)
+        }
+        OmniSwitch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+    }
+}
+
+/** A tappable setting that opens a picker. Label on the left, current value on the right. */
+@Composable
+private fun ValueRow(
+    label: String,
+    value: String,
+    onClick: () -> Unit,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .clip(MaterialTheme.shapes.small)
+            .clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text(
+            value, style = MaterialTheme.typography.bodyMedium, color = OmniColors.Muted,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = OmniSpace.S3).widthIn(max = 200.dp)
+        )
+        trailing?.invoke()
+    }
+}
+
+@Composable
+private fun TierRow(name: String, description: String) {
+    Row {
+        Text(name, style = MaterialTheme.typography.bodySmall, color = OmniColors.Text, modifier = Modifier.width(72.dp))
+        Text(description, style = MaterialTheme.typography.bodySmall, color = OmniColors.Muted)
+    }
+}
+
+@Composable
+private fun CardDivider() = HorizontalDivider(color = OmniColors.Border)
+
+/** 24h "HH:mm" from the stored 12h fields. */
+private fun hhmm(alarm: AlarmData): String = "%02d:%02d".format(alarm.hour % 12 + if (alarm.isAM) 0 else 12, alarm.minute)
 
 @Composable
 fun AlarmCard(
@@ -829,7 +895,8 @@ fun AlarmCard(
     onShowSoundPicker: () -> Unit,
     hideOptionsWhenDisabled: Boolean,
     macros: List<com.omni.sync.data.model.Macro>,
-    quickActions: List<com.omni.sync.data.model.NotificationAction>
+    quickActions: List<com.omni.sync.data.model.NotificationAction>,
+    highlighted: Boolean = false
 ) {
     val context = LocalContext.current
     var hoursClicked by remember { mutableStateOf(false) }
@@ -849,279 +916,245 @@ fun AlarmCard(
             onDismiss = { latestPicker = false },
             onConfirm = { h, m -> onAlarmChange(alarm.copy(latestWakeMinutes = h * 60 + m)); latestPicker = false })
     }
-    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-        Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(
-                        imageVector = if (alarm.enabled) Icons.Default.Alarm else Icons.Default.AlarmOff,
-                        contentDescription = null,
-                        tint = if (alarm.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                    )
-                    Text("Alarm $alarmNumber", style = MaterialTheme.typography.titleLarge)
-                }
-                  Row(verticalAlignment = Alignment.CenterVertically) {
-                      IconButton(onClick = onDelete) {
-                          Icon(Icons.Default.Delete, "Delete Alarm")
-                      }
-                      Switch(checked = alarm.enabled, onCheckedChange = { onAlarmChange(alarm.copy(enabled = it)) })
-                  }
+
+    // Display time (24h). Wake alarms show their real next trigger, which may be a one-time override.
+    val hour24 = if (alarm.isAM) {
+        if (alarm.hour == 12) 0 else alarm.hour
+    } else {
+        if (alarm.hour == 12) 12 else alarm.hour + 12
+    }
+    val displayCal = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, hour24)
+        set(Calendar.MINUTE, alarm.minute)
+        if (alarm.isWakeAlarm) timeInMillis = com.omni.sync.utils.WakeAlarmActions.nextTrigger(targetAlarm, now)
+    }
+    val summary = when {
+        !alarm.enabled -> "Off"
+        alarm.isWakeAlarm -> "Wake alarm, daily"
+        alarm.repeatDaily -> "Daily at ${timeFormat.format(displayCal.time)}"
+        else -> "Once at ${timeFormat.format(displayCal.time)}"
+    }
+
+    OmniCard(Modifier.fillMaxWidth(), glow = highlighted && alarm.enabled) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Alarm $alarmNumber", style = MaterialTheme.typography.titleMedium)
+                Text(summary, style = MaterialTheme.typography.bodySmall, color = if (alarm.enabled) OmniColors.Muted else OmniColors.Faint)
             }
-            
-            val showContent = !hideOptionsWhenDisabled || alarm.enabled
-            AnimatedVisibility(visible = showContent, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    HorizontalDivider()
-                    
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Specific Date")
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = onShowDatePicker) {
-                                val dateText = if (alarm.scheduledDate != null) {
-                                    SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(alarm.scheduledDate!!))
-                                } else "Any Day"
-                                Text(dateText)
-                            }
-                            if (alarm.scheduledDate != null) {
-                                IconButton(onClick = { onAlarmChange(alarm.copy(scheduledDate = null)) }) {
-                                    Icon(Icons.Default.Close, "Clear Date", modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        }
-                    }
+            IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, "Delete alarm", tint = OmniColors.Faint) }
+            OmniIconSwitch(alarm.enabled, { onAlarmChange(alarm.copy(enabled = it)) }, Icons.Default.Alarm, "Alarm $alarmNumber on")
+        }
 
-                    Button(
-                        onClick = {
-                            val newMode = if (!hoursClicked) 1 else (alarm.quickToggleMode + 1) % 4
-                            hoursClicked = true
-                            val cal = Calendar.getInstance()
-                            when (newMode) {
-                                1 -> cal.add(Calendar.HOUR_OF_DAY, 8).also { cal.add(Calendar.MINUTE, 30) }
-                                2 -> cal.add(Calendar.HOUR_OF_DAY, 8).also { cal.add(Calendar.MINUTE, 45) }
-                                3 -> cal.add(Calendar.HOUR_OF_DAY, 9)
-                            }
-                            val hour12 = if (newMode == 0) alarm.hour else {
-                                val h24 = cal.get(Calendar.HOUR_OF_DAY)
-                                if (h24 == 0) 12 else if (h24 > 12) h24 - 12 else h24
-                            }
-                            val isAM = if (newMode == 0) alarm.isAM else cal.get(Calendar.AM_PM) == Calendar.AM
-                            onAlarmChange(alarm.copy(
-                                quickToggleMode = newMode, 
-                                hour = hour12, 
-                                minute = if (newMode == 0) alarm.minute else cal.get(Calendar.MINUTE), 
-                                isAM = isAM,
-                                scheduledDate = if (newMode == 0) alarm.scheduledDate else null,
-                                enabled = true
-                            ))
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)
-                    ) {
-                        val text = when (alarm.quickToggleMode) {
-                            0 -> "Off"
-                            1 -> "8h 30m"
-                            2 -> "8h 45m"
-                            3 -> "9h"
-                            else -> "Off"
-                        }
-                        Text("Hours from now: $text")
-                    }
-
-                    // Display Time (24h)
-                    val hour24 = if (alarm.isAM) {
-                        if (alarm.hour == 12) 0 else alarm.hour
-                    } else {
-                        if (alarm.hour == 12) 12 else alarm.hour + 12
-                    }
-
-                    val displayCal = Calendar.getInstance().apply {
-                        set(Calendar.HOUR_OF_DAY, hour24)
-                        set(Calendar.MINUTE, alarm.minute)
-                        if (alarm.isWakeAlarm) timeInMillis = com.omni.sync.utils.WakeAlarmActions.nextTrigger(targetAlarm, now)
-                    }
-                    
-                    Button(
-                        onClick = onShowTimePicker,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer)
-                    ) {
-                        Icon(Icons.Default.Schedule, null, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            if (alarm.isWakeAlarm) Text("Today's wake time")
-                            Text(timeFormat.format(displayCal.time), style = MaterialTheme.typography.headlineMedium)
-                            if (alarm.isWakeAlarm) Text(SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(displayCal.time), style = MaterialTheme.typography.bodySmall)
-                            if (alarm.isWakeAlarm && targetAlarm.nextTriggerOverride != null) Text("One-time wake time (saved across restarts)", style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Wake alarm")
-                        Switch(alarm.isWakeAlarm, onCheckedChange = { onAlarmChange(alarm.copy(isWakeAlarm = it, applyChangesToNextTriggerOnly = false)) })
-                    }
+        val showContent = !hideOptionsWhenDisabled || alarm.enabled
+        AnimatedVisibility(visible = showContent, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            Column(Modifier.padding(top = OmniSpace.S3), verticalArrangement = Arrangement.spacedBy(OmniSpace.S2)) {
+                // The time is the hero. Tap it to change.
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(OmniColors.Surface2)
+                        .border(1.dp, OmniColors.Border, MaterialTheme.shapes.medium)
+                        .clickable(onClick = onShowTimePicker)
+                        .padding(vertical = OmniSpace.S4, horizontal = OmniSpace.S3),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        if (alarm.isWakeAlarm) "Next wake" else "Rings at",
+                        style = MaterialTheme.typography.labelMedium, color = OmniColors.Muted
+                    )
+                    Text(
+                        timeFormat.format(displayCal.time),
+                        style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"),
+                        color = if (alarm.enabled) OmniColors.Text else OmniColors.Faint
+                    )
                     if (alarm.isWakeAlarm) {
-                        OutlinedButton(onClick = onShowTargetPicker, modifier = Modifier.fillMaxWidth()) {
-                            val targetHour = targetAlarm.hour % 12 + if (targetAlarm.isAM) 0 else 12
-                            Text("Target wake time: %02d:%02d · daily".format(targetHour, targetAlarm.minute))
+                        Text(SimpleDateFormat("EEEE d MMM", Locale.getDefault()).format(displayCal.time), style = MaterialTheme.typography.bodySmall, color = OmniColors.Muted)
+                        if (targetAlarm.nextTriggerOverride != null) {
+                            Text("Changed for this time only", style = MaterialTheme.typography.bodySmall, color = OmniColors.AccentText)
                         }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Bedtime alarm")
-                                val bedtime = com.omni.sync.utils.AlarmScheduler.nextBedtimeTrigger(targetAlarm, now)
-                                Text("Gradual alarm 10h before the daily target: " +
-                                    SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(Date(bedtime)),
-                                    style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text("Tap to change", style = MaterialTheme.typography.labelSmall, color = OmniColors.Faint, modifier = Modifier.padding(top = OmniSpace.S1))
+                }
+
+                // Cycles Off -> 8h 30m -> 8h 45m -> 9h from now.
+                OmniButton(
+                    onClick = {
+                        val newMode = if (!hoursClicked) 1 else (alarm.quickToggleMode + 1) % 4
+                        hoursClicked = true
+                        val cal = Calendar.getInstance()
+                        when (newMode) {
+                            1 -> cal.add(Calendar.HOUR_OF_DAY, 8).also { cal.add(Calendar.MINUTE, 30) }
+                            2 -> cal.add(Calendar.HOUR_OF_DAY, 8).also { cal.add(Calendar.MINUTE, 45) }
+                            3 -> cal.add(Calendar.HOUR_OF_DAY, 9)
+                        }
+                        val hour12 = if (newMode == 0) alarm.hour else {
+                            val h24 = cal.get(Calendar.HOUR_OF_DAY)
+                            if (h24 == 0) 12 else if (h24 > 12) h24 - 12 else h24
+                        }
+                        val isAM = if (newMode == 0) alarm.isAM else cal.get(Calendar.AM_PM) == Calendar.AM
+                        onAlarmChange(alarm.copy(
+                            quickToggleMode = newMode,
+                            hour = hour12,
+                            minute = if (newMode == 0) alarm.minute else cal.get(Calendar.MINUTE),
+                            isAM = isAM,
+                            scheduledDate = if (newMode == 0) alarm.scheduledDate else null,
+                            enabled = true
+                        ))
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    variant = OmniButtonVariant.Secondary
+                ) {
+                    val text = when (alarm.quickToggleMode) {
+                        1 -> "8h 30m"
+                        2 -> "8h 45m"
+                        3 -> "9h"
+                        else -> "off"
+                    }
+                    Text("Sleep for: $text")
+                }
+
+                CardDivider()
+
+                ValueRow(
+                    label = "Date",
+                    value = alarm.scheduledDate?.let { SimpleDateFormat("EEE d MMM yyyy", Locale.getDefault()).format(Date(it)) } ?: "Any day",
+                    onClick = onShowDatePicker,
+                    trailing = if (alarm.scheduledDate != null) {
+                        {
+                            IconButton(onClick = { onAlarmChange(alarm.copy(scheduledDate = null)) }, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Default.Close, "Clear date", modifier = Modifier.size(16.dp), tint = OmniColors.Muted)
                             }
-                            Switch(checked = targetAlarm.bedtimeAlarmEnabled,
-                                onCheckedChange = { onAlarmChange(alarm.copy(bedtimeAlarmEnabled = it)) })
                         }
-                        OutlinedButton(onClick = { latestPicker = true }, modifier = Modifier.fillMaxWidth()) {
-                            val latest = alarm.latestWakeMinutes ?: 720
-                            Text("Latest wake time: %02d:%02d".format(latest / 60, latest % 60))
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Auto Still awake", modifier = Modifier.weight(1f))
-                            Switch(alarm.autoStillAwake, onCheckedChange = {
-                                accessibilityHelpUntil = if (it) System.currentTimeMillis() + 10_000 else 0L
-                                onAlarmChange(alarm.copy(autoStillAwake = it))
-                            })
-                        }
-                        if (accessibilityHelpUntil != 0L) {
-                            val service = remember(now) { com.omni.sync.service.OmniAccessibilityService.getInstance() }
-                            Text(if (service != null) "Phone activity detection: connected" else "Phone activity detection: not connected", style = MaterialTheme.typography.bodySmall)
-                            Text("Enable OmniSync in Android Accessibility → Installed apps.", style = MaterialTheme.typography.bodySmall)
-                            OutlinedButton(onClick = {
-                                context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Open accessibility settings") }
-                        }
-                    }
-                    
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Use Gradual Wake")
-                        Switch(checked = alarm.useGradual, onCheckedChange = { onAlarmChange(alarm.copy(useGradual = it)) })
-                    }
-                    if (alarm.useGradual) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text("Override gradual settings for this alarm")
-                            Switch(checked = alarm.gradualOverride != null, onCheckedChange = {
-                                onAlarmChange(alarm.copy(gradualOverride = if (it) gradualDefaults.copy() else null))
-                            })
-                        }
-                        alarm.gradualOverride?.let { override ->
-                            AdjustableSettingRow("Initial Volume: ${override.initialVolume}%", override.initialVolume,
-                                { onAlarmChange(alarm.copy(gradualOverride = override.copy(initialVolume = it))) }, 0, 100)
-                            AdjustableSettingRow("Alarm Duration: ${override.alarmDuration}s", override.alarmDuration,
-                                { onAlarmChange(alarm.copy(gradualOverride = override.copy(alarmDuration = it))) }, 1, 300)
-                            AdjustableSettingRow("Auto-Snooze: ${override.snoozeDuration}m", override.snoozeDuration,
-                                { onAlarmChange(alarm.copy(gradualOverride = override.copy(snoozeDuration = it))) }, 1, 60)
-                            AdjustableSettingRow("Volume Increase: +${override.volumeIncrement}%", override.volumeIncrement,
-                                { onAlarmChange(alarm.copy(gradualOverride = override.copy(volumeIncrement = it))) }, 1, 20)
-                            AdjustableSettingRow("Max Repetitions: ${override.maxRepetitions}", override.maxRepetitions,
-                                { onAlarmChange(alarm.copy(gradualOverride = override.copy(maxRepetitions = it))) }, 1, 20)
-                        }
-                    }
-                    
-                      Row(
-                          modifier = Modifier.fillMaxWidth(),
-                          horizontalArrangement = Arrangement.SpaceBetween,
-                          verticalAlignment = Alignment.CenterVertically
-                      ) {
-                          Text("Repeat Daily")
-                        Switch(
-                            checked = alarm.repeatDaily,
-                            enabled = !alarm.isWakeAlarm,
-                            onCheckedChange = {
-                                onAlarmChange(alarm.copy(repeatDaily = it, scheduledDate = if (it) null else alarm.scheduledDate))
-                            }
-                          )
-                      }
+                    } else null
+                )
 
-                      if (alarm.repeatDaily && !alarm.isWakeAlarm) {
-                          Row(
-                              modifier = Modifier.fillMaxWidth(),
-                              horizontalArrangement = Arrangement.SpaceBetween,
-                              verticalAlignment = Alignment.CenterVertically
-                          ) {
-                              Column(modifier = Modifier.weight(1f)) {
-                                  Text("Change next trigger only")
-                                  Text(
-                                      if (alarm.applyChangesToNextTriggerOnly) "The next occurrence only" else "All daily occurrences",
-                                      style = MaterialTheme.typography.bodySmall,
-                                      color = MaterialTheme.colorScheme.onSurfaceVariant
-                                  )
-                              }
-                              Switch(
-                                  checked = alarm.applyChangesToNextTriggerOnly,
-                                  onCheckedChange = onRepeatChangeScopeChange
-                              )
-                          }
-                      }
-
-                      OutlinedButton(onClick = onShowSoundPicker, modifier = Modifier.fillMaxWidth()) {
-                        Text("Sound: ${availableSounds.find { it.first == alarm.soundId }?.second ?: "Select"}")
-                    }
-
-                    HorizontalDivider()
-                    Text("Automation", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    
-                    AutomationActionPicker(
-                        label = "On Trigger",
-                        selectedMacroScript = alarm.macroOnTrigger,
-                        selectedActionId = alarm.quickActionOnTriggerId,
-                        macros = macros,
-                        actions = quickActions,
-                        dismissDelaySeconds = null,
-                        onSave = { macroScript, actionId, _ ->
-                            onAlarmChange(
-                                alarm.copy(
-                                    macroOnTrigger = macroScript,
-                                    quickActionOnTriggerId = actionId
-                                )
-                            )
+                ToggleRow(
+                    title = "Wake alarm",
+                    subtitle = "Repeats daily, with a target and a latest wake time",
+                    checked = alarm.isWakeAlarm,
+                    onCheckedChange = { onAlarmChange(alarm.copy(isWakeAlarm = it, applyChangesToNextTriggerOnly = false)) }
+                )
+                if (alarm.isWakeAlarm) {
+                    ValueRow("Daily target", hhmm(targetAlarm), onShowTargetPicker)
+                    val latest = alarm.latestWakeMinutes ?: 720
+                    ValueRow("Latest wake time", "%02d:%02d".format(latest / 60, latest % 60), { latestPicker = true })
+                    val bedtime = com.omni.sync.utils.AlarmScheduler.nextBedtimeTrigger(targetAlarm, now)
+                    ToggleRow(
+                        title = "Bedtime alarm",
+                        subtitle = "Gradual alarm 10h before the target, next on " +
+                            SimpleDateFormat("EEE HH:mm", Locale.getDefault()).format(Date(bedtime)),
+                        checked = targetAlarm.bedtimeAlarmEnabled,
+                        onCheckedChange = { onAlarmChange(alarm.copy(bedtimeAlarmEnabled = it)) }
+                    )
+                    ToggleRow(
+                        title = "Auto still awake",
+                        subtitle = "Uses phone activity to tell when you're still up",
+                        checked = alarm.autoStillAwake,
+                        onCheckedChange = {
+                            accessibilityHelpUntil = if (it) System.currentTimeMillis() + 10_000 else 0L
+                            onAlarmChange(alarm.copy(autoStillAwake = it))
                         }
                     )
-
-                    AutomationActionPicker(
-                        label = "On Dismiss",
-                        selectedMacroScript = alarm.macroOnDismiss,
-                        selectedActionId = alarm.quickActionOnDismissId,
-                        macros = macros,
-                        actions = quickActions,
-                        dismissDelaySeconds = alarm.dismissActionDelaySeconds,
-                        onSave = { macroScript, actionId, delaySeconds ->
-                            onAlarmChange(
-                                alarm.copy(
-                                    macroOnDismiss = macroScript,
-                                    quickActionOnDismissId = actionId,
-                                    dismissActionDelaySeconds = delaySeconds
-                                )
-                            )
+                    if (accessibilityHelpUntil != 0L) {
+                        val service = remember(now) { com.omni.sync.service.OmniAccessibilityService.getInstance() }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(OmniSpace.S2)) {
+                            StatusBadge(if (service != null) "Connected" else "Not connected", if (service != null) Tone.Ok else Tone.Warn)
+                            Text("Phone activity detection", style = MaterialTheme.typography.bodySmall, color = OmniColors.Muted)
                         }
-                    )
+                        Text("Turn on OmniSync in Android Accessibility, under Installed apps.", style = MaterialTheme.typography.bodySmall, color = OmniColors.Muted)
+                        OmniButton(
+                            onClick = { context.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            variant = OmniButtonVariant.Secondary
+                        ) { Text("Open accessibility settings") }
+                    }
+                }
 
-                    OutlinedTextField(
-                        value = alarm.dismissText ?: "",
-                        onValueChange = { onAlarmChange(alarm.copy(dismissText = it)) },
-                        label = { Text("Custom Dismiss Message") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        placeholder = { Text("e.g. Leave for airport") }
+                ToggleRow(
+                    title = "Repeat daily",
+                    subtitle = if (alarm.isWakeAlarm) "Wake alarms always repeat" else null,
+                    checked = alarm.repeatDaily,
+                    enabled = !alarm.isWakeAlarm,
+                    onCheckedChange = { onAlarmChange(alarm.copy(repeatDaily = it, scheduledDate = if (it) null else alarm.scheduledDate)) }
+                )
+                if (alarm.repeatDaily && !alarm.isWakeAlarm) {
+                    ToggleRow(
+                        title = "Edits apply to next time only",
+                        subtitle = if (alarm.applyChangesToNextTriggerOnly) "Only the next ring changes" else "Every daily ring changes",
+                        checked = alarm.applyChangesToNextTriggerOnly,
+                        onCheckedChange = onRepeatChangeScopeChange
                     )
                 }
+
+                ValueRow("Sound", availableSounds.find { it.first == alarm.soundId }?.second ?: "Choose", onShowSoundPicker)
+
+                ToggleRow(
+                    title = "Gradual wake",
+                    subtitle = "Starts quiet and gets louder",
+                    checked = alarm.useGradual,
+                    onCheckedChange = { onAlarmChange(alarm.copy(useGradual = it)) }
+                )
+                if (alarm.useGradual) {
+                    ToggleRow(
+                        title = "Own gradual settings",
+                        subtitle = if (alarm.gradualOverride == null) "Using the defaults below" else null,
+                        checked = alarm.gradualOverride != null,
+                        onCheckedChange = { onAlarmChange(alarm.copy(gradualOverride = if (it) gradualDefaults.copy() else null)) }
+                    )
+                    alarm.gradualOverride?.let { override ->
+                        AdjustableSettingRow("Initial volume", "${override.initialVolume}%", override.initialVolume,
+                            { onAlarmChange(alarm.copy(gradualOverride = override.copy(initialVolume = it))) }, 0, 100)
+                        AdjustableSettingRow("Ring length", "${override.alarmDuration}s", override.alarmDuration,
+                            { onAlarmChange(alarm.copy(gradualOverride = override.copy(alarmDuration = it))) }, 1, 300)
+                        AdjustableSettingRow("Auto-snooze", "${override.snoozeDuration} min", override.snoozeDuration,
+                            { onAlarmChange(alarm.copy(gradualOverride = override.copy(snoozeDuration = it))) }, 1, 60)
+                        AdjustableSettingRow("Volume step", "+${override.volumeIncrement}%", override.volumeIncrement,
+                            { onAlarmChange(alarm.copy(gradualOverride = override.copy(volumeIncrement = it))) }, 1, 20)
+                        AdjustableSettingRow("Max rounds", "${override.maxRepetitions}", override.maxRepetitions,
+                            { onAlarmChange(alarm.copy(gradualOverride = override.copy(maxRepetitions = it))) }, 1, 20)
+                    }
+                }
+
+                CardDivider()
+                SectionLabel("Automation", Modifier.padding(top = OmniSpace.S1))
+
+                AutomationActionPicker(
+                    label = "When it rings",
+                    selectedMacroScript = alarm.macroOnTrigger,
+                    selectedActionId = alarm.quickActionOnTriggerId,
+                    macros = macros,
+                    actions = quickActions,
+                    dismissDelaySeconds = null,
+                    onSave = { macroScript, actionId, _ ->
+                        onAlarmChange(alarm.copy(macroOnTrigger = macroScript, quickActionOnTriggerId = actionId))
+                    }
+                )
+
+                AutomationActionPicker(
+                    label = "When dismissed",
+                    selectedMacroScript = alarm.macroOnDismiss,
+                    selectedActionId = alarm.quickActionOnDismissId,
+                    macros = macros,
+                    actions = quickActions,
+                    dismissDelaySeconds = alarm.dismissActionDelaySeconds,
+                    onSave = { macroScript, actionId, delaySeconds ->
+                        onAlarmChange(
+                            alarm.copy(
+                                macroOnDismiss = macroScript,
+                                quickActionOnDismissId = actionId,
+                                dismissActionDelaySeconds = delaySeconds
+                            )
+                        )
+                    }
+                )
+
+                OmniTextField(
+                    value = alarm.dismissText ?: "",
+                    onValueChange = { onAlarmChange(alarm.copy(dismissText = it)) },
+                    label = "Message while ringing",
+                    hint = "For example: Leave for the airport"
+                )
             }
         }
     }
@@ -1154,23 +1187,10 @@ private fun AutomationActionPicker(
     val selectionName = selectedMacro?.name ?: selectedAction?.label ?: "None"
     val delaySummary = dismissDelaySeconds
         ?.takeIf { it > 0 }
-        ?.let { " · ${formatAutomationDelay(it)}" }
+        ?.let { ", after ${formatAutomationDelay(it)}" }
         .orEmpty()
 
-    OutlinedButton(
-        onClick = { showDialog = true },
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Text(label, style = MaterialTheme.typography.labelLarge)
-            Text(
-                text = selectionName + delaySummary,
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-            )
-        }
-    }
+    ValueRow(label, selectionName + delaySummary, { showDialog = true })
 
     if (!showDialog) return
 
@@ -1223,11 +1243,7 @@ private fun AutomationActionPicker(
                 )
 
                 if (macros.isNotEmpty()) {
-                    Text(
-                        "Macros",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    SectionLabel("Macros", Modifier.padding(top = OmniSpace.S2))
                     macros.forEach { macro ->
                         AutomationChoiceRow(
                             label = macro.name,
@@ -1243,11 +1259,7 @@ private fun AutomationActionPicker(
                 }
 
                 if (actions.isNotEmpty()) {
-                    Text(
-                        "Quick actions",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    SectionLabel("Quick actions", Modifier.padding(top = OmniSpace.S2))
                     actions.forEach { action ->
                         AutomationChoiceRow(
                             label = action.label,
@@ -1263,8 +1275,8 @@ private fun AutomationActionPicker(
                 }
 
                 if (dismissDelaySeconds != null) {
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                    Text("Delay after dismissal", style = MaterialTheme.typography.labelLarge)
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = OmniColors.Border)
+                    SectionLabel("Delay after dismissal")
                     OutlinedTextField(
                         value = delayAmount,
                         onValueChange = { value ->
@@ -1295,7 +1307,7 @@ private fun AutomationActionPicker(
             }
         },
         confirmButton = {
-            TextButton(
+            OmniButton(
                 enabled = delayIsValid,
                 onClick = {
                     onSave(
@@ -1304,11 +1316,12 @@ private fun AutomationActionPicker(
                         calculatedDelaySeconds?.toInt() ?: 0
                     )
                     showDialog = false
-                }
+                },
+                variant = OmniButtonVariant.Primary
             ) { Text("Save") }
         },
         dismissButton = {
-            TextButton(onClick = { showDialog = false }) { Text("Cancel") }
+            OmniButton(onClick = { showDialog = false }, variant = OmniButtonVariant.Ghost) { Text("Cancel") }
         }
     )
 }
@@ -1342,7 +1355,7 @@ private fun visibleOmniReminders(reminders: List<ReminderData>, nowMillis: Long)
 }
 
 @Composable
-private fun OmniReminderCard(
+private fun OmniReminderRow(
     reminder: ReminderData,
     nowMillis: Long,
     onDone: () -> Unit,
@@ -1366,90 +1379,60 @@ private fun OmniReminderCard(
         else -> null
     }
 
-    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(if (isDue) 8.dp else 0.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(reminder.title, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        buildString {
-                            append(kindLabel)
-                            append(" · ")
-                            append(formatReminderDue(reminder.nextFireAt ?: reminder.dueAt))
-                            stateLabel?.let {
-                                append(" · ")
-                                append(it)
+    Column(Modifier.fillMaxWidth().padding(vertical = OmniSpace.S2)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(reminder.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    buildString {
+                        append(kindLabel)
+                        if (reminder.source == 1) append(" from Google")
+                        append(", ")
+                        append(formatReminderDue(reminder.nextFireAt ?: reminder.dueAt))
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = OmniColors.Muted
+                )
+            }
+            stateLabel?.let { StatusBadge(it, if (isDue) Tone.Warn else Tone.Neutral, Modifier.padding(start = OmniSpace.S2)) }
+
+            if (!isDue) {
+                Box {
+                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "Reminder options", tint = OmniColors.Muted)
+                    }
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Reschedule") },
+                            onClick = {
+                                menuExpanded = false
+                                showReminderReschedulePicker(context, reminder, onReschedule)
                             }
-                        },
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-
-                if (reminder.source == 1) {
-                    Text(
-                        "Google",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                if (!isDue) {
-                    Box {
-                        IconButton(
-                            onClick = { menuExpanded = true },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "Reminder options")
-                        }
-                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                            DropdownMenuItem(
-                                text = { Text("Reschedule…") },
-                                onClick = {
-                                    menuExpanded = false
-                                    showReminderReschedulePicker(context, reminder, onReschedule)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Ignore this occurrence") },
-                                onClick = {
-                                    menuExpanded = false
-                                    onDismiss()
-                                }
-                            )
-                        }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Skip this time") },
+                            onClick = {
+                                menuExpanded = false
+                                onDismiss()
+                            }
+                        )
                     }
                 }
             }
+        }
 
-            if (isDue) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (reminder.kind == 0) {
-                        Button(onClick = onDone, modifier = Modifier.weight(1f)) {
-                            Text("Done")
-                        }
-                        OutlinedButton(onClick = onPostpone, modifier = Modifier.weight(1f)) {
-                            Text("Tomorrow")
-                        }
-                        TextButton(onClick = onDismiss) {
-                            Text("Remove")
-                        }
-                    } else {
-                        Button(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-                            Text("Dismiss")
-                        }
-                        OutlinedButton(onClick = onSnooze, modifier = Modifier.weight(1f)) {
-                            Text("Snooze 10m")
-                        }
-                    }
+        if (isDue) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = OmniSpace.S3),
+                horizontalArrangement = Arrangement.spacedBy(OmniSpace.S2)
+            ) {
+                if (reminder.kind == 0) {
+                    OmniButton(onClick = onDone, modifier = Modifier.weight(1f), variant = OmniButtonVariant.Secondary) { Text("Done") }
+                    OmniButton(onClick = onPostpone, modifier = Modifier.weight(1f), variant = OmniButtonVariant.Secondary) { Text("Tomorrow") }
+                    OmniButton(onClick = onDismiss, variant = OmniButtonVariant.Ghost) { Text("Remove") }
+                } else {
+                    OmniButton(onClick = onDismiss, modifier = Modifier.weight(1f), variant = OmniButtonVariant.Secondary) { Text("Dismiss") }
+                    OmniButton(onClick = onSnooze, modifier = Modifier.weight(1f), variant = OmniButtonVariant.Secondary) { Text("Snooze 10 min") }
                 }
             }
         }
@@ -1508,23 +1491,42 @@ private fun AutomationChoiceRow(
 }
 
 private fun formatAutomationDelay(seconds: Int): String = when {
-    seconds % 3600 == 0 -> "${seconds / 3600}h delay"
-    seconds % 60 == 0 -> "${seconds / 60}m delay"
-    else -> "${seconds}s delay"
+    seconds % 3600 == 0 -> "${seconds / 3600}h"
+    seconds % 60 == 0 -> "${seconds / 60} min"
+    else -> "${seconds}s"
+}
+
+/** Number setting with - / + steppers. Value is shown in tabular figures so it doesn't jump. */
+@Composable
+fun AdjustableSettingRow(label: String, valueText: String, value: Int, onValueChange: (Int) -> Unit, minValue: Int, maxValue: Int) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        StepButton("−", enabled = value > minValue) { onValueChange(value - 1) }
+        Text(
+            valueText,
+            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.width(64.dp)
+        )
+        StepButton("+", enabled = value < maxValue) { onValueChange(value + 1) }
+    }
 }
 
 @Composable
-fun AdjustableSettingRow(label: String, value: Int, onValueChange: (Int) -> Unit, minValue: Int, maxValue: Int) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+private fun StepButton(symbol: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(36.dp)
+            .clip(MaterialTheme.shapes.small)
+            .background(OmniColors.Surface2)
+            .border(1.dp, OmniColors.BorderStrong, MaterialTheme.shapes.small)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
     ) {
-        Text(label)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledIconButton(onClick = { if (value > minValue) onValueChange(value - 1) }, modifier = Modifier.size(32.dp)) { Text("-") }
-            FilledIconButton(onClick = { if (value < maxValue) onValueChange(value + 1) }, modifier = Modifier.size(32.dp)) { Text("+") }
-        }
+        Text(symbol, style = MaterialTheme.typography.titleMedium, color = if (enabled) OmniColors.Text else OmniColors.Faint)
     }
 }
 
@@ -1534,8 +1536,8 @@ fun MaterialTimePickerDialogWrapper(initialHour: Int, initialMinute: Int, onDism
     val state = rememberTimePickerState(initialHour = initialHour, initialMinute = initialMinute, is24Hour = true)
     AlertDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = { onConfirm(state.hour, state.minute) }) { Text("OK") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { OmniButton(onClick = { onConfirm(state.hour, state.minute) }, variant = OmniButtonVariant.Primary) { Text("OK") } },
+        dismissButton = { OmniButton(onClick = onDismiss, variant = OmniButtonVariant.Ghost) { Text("Cancel") } },
         text = { Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TimePicker(state = state) } }
     )
 }

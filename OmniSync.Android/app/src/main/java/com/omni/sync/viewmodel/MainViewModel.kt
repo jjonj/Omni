@@ -44,6 +44,7 @@ enum class AppScreen {
     WEB_SERVER,
     TASKBOARD,
     OMNIDESIGN,
+    WARTRIBES,
     TESTS,
     BOOKS,
     PDF_VIEWER,

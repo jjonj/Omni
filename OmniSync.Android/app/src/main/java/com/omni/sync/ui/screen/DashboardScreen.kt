@@ -1,96 +1,55 @@
 package com.omni.sync.ui.screen
 
+import android.content.Context
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import android.content.Context
-import android.content.ClipboardManager
-import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.omni.sync.data.repository.SignalRClient
 import com.omni.sync.OmniSyncApplication
+import com.omni.sync.data.repository.SignalRClient
 import com.omni.sync.update.AndroidUpdateManager
 import com.omni.sync.update.AndroidUpdatePhase
 import com.omni.sync.update.AndroidUpdateState
-import com.omni.sync.viewmodel.MainViewModel
 import com.omni.sync.viewmodel.AppScreen
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
+import com.omni.sync.viewmodel.MainViewModel
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
+import omni.ui.OmniCard
+import omni.ui.OmniColors
+import omni.ui.OmniSpace
+import omni.ui.OmniTheme
+import omni.ui.SectionLabel
+import omni.ui.StatusBadge
+import omni.ui.StatusDot
+import omni.ui.Tone
 
-import androidx.compose.material.icons.filled.ContentCopy
+// Dashboard (home) screen. First screen on OmniUI: it is wrapped in OmniTheme {} on its own,
+// so the rest of the app keeps the old theme until it is migrated too.
+//
+// Job: check the PC link and fire quick PC actions.
+// Primary action: Jarvis (voice) when connected, Wake PC when the Hub is unreachable.
+// Highlight: the Hub card (ember glow).
 
-enum class ConnectionStatus {
-    CONNECTED,
-    DISCONNECTED,
-    ERROR,
-    UNKNOWN
-}
+enum class ConnectionStatus { CONNECTED, DISCONNECTED, ERROR, UNKNOWN }
 
-@Composable
-private fun AndroidUpdateCard(
-    state: AndroidUpdateState,
-    updateManager: AndroidUpdateManager,
-    hubUrl: String,
-    apiKey: String
-) {
-    val busy = state.phase == AndroidUpdatePhase.CHECKING ||
-        state.phase == AndroidUpdatePhase.DOWNLOADING ||
-        state.phase == AndroidUpdatePhase.INSTALLING
-    val actionLabel = when (state.phase) {
-        AndroidUpdatePhase.AVAILABLE -> "Install update"
-        AndroidUpdatePhase.PERMISSION_REQUIRED -> "Continue install"
-        else -> "Check for update"
-    }
+private val timeFormat = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
+private fun clock(ms: Long): String = timeFormat.format(java.util.Date(ms))
 
-    Card(modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text("Android Update", fontWeight = FontWeight.Bold)
-            Text(state.message, style = MaterialTheme.typography.bodySmall)
-            if (state.progressPercent != null) {
-                Spacer(Modifier.height(8.dp))
-                LinearProgressIndicator(
-                    progress = { state.progressPercent / 100f },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = {
-                    if (state.phase == AndroidUpdatePhase.AVAILABLE ||
-                        state.phase == AndroidUpdatePhase.PERMISSION_REQUIRED
-                    ) {
-                        updateManager.installAvailableUpdate(hubUrl, apiKey)
-                    } else {
-                        updateManager.checkForUpdate(hubUrl, apiKey)
-                    }
-                },
-                enabled = !busy
-            ) {
-                Text(actionLabel)
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(modifier: Modifier = Modifier, signalRClient: SignalRClient, mainViewModel: MainViewModel) {
     val context = LocalContext.current
@@ -101,25 +60,18 @@ fun DashboardScreen(modifier: Modifier = Modifier, signalRClient: SignalRClient,
     val updateState by updateManager.state.collectAsState()
     val activeBaseUrl by mainViewModel.activeBaseUrl.collectAsState()
     val updateHubUrl = activeBaseUrl.ifBlank { appConfig.hubUrl }
-    // Collect connection states
     val connectionStateString by signalRClient.connectionState.collectAsState()
     val isConnected by mainViewModel.isConnected.collectAsState()
-    
     val sleepDuration by mainViewModel.sleepDuration.collectAsState()
     val isSleeping by mainViewModel.isSleeping.collectAsState()
-
     val logs by mainViewModel.dashboardLogs.collectAsState()
     val hubLogs by mainViewModel.hubLogs.collectAsState()
     val isShowingHubLogs by mainViewModel.isShowingHubLogs.collectAsState()
-    
     val displayLogs = if (isShowingHubLogs) hubLogs else logs
     val homeCards = rememberHomeCards(signalRClient, mainViewModel)
-
     val listState = rememberLazyListState()
-    val coroutineScope = rememberCoroutineScope()
     val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
 
-    // Determine connection status based on actual isConnected state
     val connectionStatus = when {
         isConnected -> ConnectionStatus.CONNECTED
         connectionStateString.contains("Error", ignoreCase = true) -> ConnectionStatus.ERROR
@@ -130,329 +82,134 @@ fun DashboardScreen(modifier: Modifier = Modifier, signalRClient: SignalRClient,
     LaunchedEffect(isConnected) {
         if (isConnected) updateManager.checkForUpdate(updateHubUrl, appConfig.apiKey)
     }
-    
-    Column(modifier = modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text("OmniSync Dashboard") },
-            actions = {
-                IconButton(onClick = { mainViewModel.navigateTo(AppScreen.SETTINGS) }) {
-                    Icon(Icons.Default.Settings, contentDescription = "Settings")
-                }
-            }
-        )
-        
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().padding(16.dp)
-        ) {
-            item(key = "home-cards") {
-                HomeCardsSection(homeCards)
-            }
 
-            // Connection Status Card
-            item {
-                HubConnectionCard(
-                    connectionStatus = connectionStatus,
-                    connectionMessage = connectionStateString,
-                    onReconnect = { signalRClient?.manualReconnect() },
-                    onWake = { mainViewModel.sendWakeOnLan(appConfig.wakeOnLanMac) }
-                )
-            }
+    val wakePc = { mainViewModel.sendWakeOnLan(appConfig.wakeOnLanMac) }
 
-            item {
-                AndroidUpdateCard(
-                    state = updateState,
-                    updateManager = updateManager,
-                    hubUrl = updateHubUrl,
-                    apiKey = appConfig.apiKey
-                )
-            }
+    OmniTheme {
+        Surface(modifier.fillMaxSize(), color = OmniColors.Bg) {
+            Column(Modifier.fillMaxSize()) {
+                DashboardTopBar(onSettings = { mainViewModel.navigateTo(AppScreen.SETTINGS) })
 
-            item {
-                CalendarDashboardCard(mainViewModel, isConnected)
-            }
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = OmniSpace.S4, end = OmniSpace.S4, bottom = OmniSpace.S6)
+                ) {
+                    // Blocks are separated by gap() spacer items; log rows stay tight.
+                    item(key = "home-cards") { HomeCardsSection(homeCards) }
 
-            item {
-                SleepTrackingCard(
-                    isSleeping = isSleeping,
-                    duration = sleepDuration,
-                    onStartSleep = { mainViewModel.startSleep() },
-                    onWokeUp = { mainViewModel.resetSleep() }
-                )
-            }
+                    item(key = "hub") {
+                        HubConnectionCard(
+                            connectionStatus = connectionStatus,
+                            connectionMessage = connectionStateString,
+                            onReconnect = { signalRClient.manualReconnect() },
+                            onWake = wakePc
+                        )
+                    }
 
-            if (!isConnected) {
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f))
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text("Remote Wake-on-LAN Help", fontWeight = FontWeight.Bold)
+                    gap()
+                    item(key = "actions") {
+                        QuickActions(
+                            isConnected = isConnected,
+                            onJarvis = { signalRClient.requestVoiceCapture(SignalRClient.VoiceMode.JARVIS) },
+                            onType = { signalRClient.requestVoiceCapture(SignalRClient.VoiceMode.TYPE) },
+                            onAiClip = { sendClipboardToAi(context, isConnected, signalRClient, mainViewModel) },
+                            onSleepPc = {
+                                mainViewModel.addLog("Triggering Sleep...", LogType.INFO)
+                                signalRClient.executeCommand("B:\\GDrive\\Tools\\05 Automation\\sleep.bat")
+                            },
+                            onTv = {
+                                mainViewModel.addLog("Toggling TV...", LogType.INFO)
+                                signalRClient.executeCommand("B:\\GDrive\\Tools\\05 Automation\\TVActive3\\tv_toggle.bat")
+                            },
+                            onWake = wakePc,
+                            onAdbLog = {
+                                mainViewModel.addLog("Capturing ADB logs...", LogType.INFO)
+                                val scriptPath = "D:\\SSDProjects\\Omni\\OmniSync.Android\\extractcrash.py"
+                                signalRClient.executeCommand("python \"$scriptPath\"")
+                            },
+                            onShutdown = {
+                                mainViewModel.addLog("Triggering Shutdown...", LogType.WARNING)
+                                signalRClient.executeCommand("D:\\SSDProjects\\Omni\\Omni.Other\\OmniPower\\OmniShutdown.exe")
+                            }
+                        )
+                    }
+
+                    gap()
+                    item(key = "calendar") { CalendarDashboardCard(mainViewModel, isConnected) }
+
+                    gap()
+                    item(key = "sleep") {
+                        SleepTrackingCard(
+                            isSleeping = isSleeping,
+                            duration = sleepDuration,
+                            onStartSleep = { mainViewModel.startSleep() },
+                            onWokeUp = { mainViewModel.resetSleep() }
+                        )
+                    }
+
+                    gap()
+                    item(key = "update") {
+                        AndroidUpdateCard(updateState, updateManager, updateHubUrl, appConfig.apiKey)
+                    }
+
+                    gap()
+                    item(key = "log-header") {
+                        LogHeader(
+                            showingHub = isShowingHubLogs,
+                            onShowApp = { if (isShowingHubLogs) mainViewModel.toggleLogSource() },
+                            onShowHub = {
+                                if (!isShowingHubLogs) {
+                                    mainViewModel.fetchHubLogs(signalRClient)
+                                    mainViewModel.toggleLogSource()
+                                }
+                            },
+                            onCopy = {
+                                val allLogs = displayLogs.joinToString("\n") { "[${clock(it.timestamp)}] ${it.message}" }
+                                clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(allLogs))
+                                mainViewModel.addLog("Copied log to clipboard", LogType.SUCCESS)
+                            },
+                            onClear = {
+                                mainViewModel.clearLogs()
+                                mainViewModel.addLog("Cleared log", LogType.INFO)
+                            }
+                        )
+                    }
+
+                    if (displayLogs.isEmpty()) {
+                        item(key = "log-empty") {
                             Text(
-                                "To wake your PC from outside your home network, you must configure your router to forward UDP port 9 to your PC's IP address. Use MAC-IP binding (ARP reservation) for best results.",
-                                style = MaterialTheme.typography.bodySmall
+                                if (isShowingHubLogs) "No Hub log lines yet. They load when the Hub answers." else "App events show up here as they happen.",
+                                style = MaterialTheme.typography.bodySmall, color = OmniColors.Muted,
+                                modifier = Modifier.padding(vertical = OmniSpace.S2)
                             )
                         }
+                    } else {
+                        items(displayLogs) { LogItem(it) }
                     }
                 }
-            }
-            
-            // Test Buttons Section
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "Quick Actions",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(bottom = 8.dp)
-                        )
-                        
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            Button(
-                                onClick = {
-                                    mainViewModel.addLog("Triggering Shutdown...", LogType.WARNING)
-                                    signalRClient.executeCommand("D:\\SSDProjects\\Omni\\Omni.Other\\OmniPower\\OmniShutdown.exe")
-                                },
-                                modifier = Modifier.weight(1f).padding(end = 4.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                            ) {
-                                Text("Shutdown")
-                            }
-                            
-                            Button(
-                                onClick = {
-                                    mainViewModel.addLog("Triggering Sleep...", LogType.INFO)
-                                    signalRClient.executeCommand("B:\\GDrive\\Tools\\05 Automation\\sleep.bat")
-                                },
-                                modifier = Modifier.weight(1f).padding(start = 4.dp)
-                            ) {
-                                Text("Sleep")
-                            }
-                        }
-    
-                        Spacer(modifier = Modifier.height(8.dp))
-    
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TooltipBox(
-                                positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
-                                tooltip = { PlainTooltip { Text("Send clipboard text to your selected T3 session. Choose a session in AI first. In Legacy mode, uses the original AI session.") } },
-                                state = rememberTooltipState(),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                            Button(
-                                onClick = {
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                    val clipData = clipboard.primaryClip
-                                    if (clipData != null && clipData.itemCount > 0) {
-                                        val text = clipData.getItemAt(0).text?.toString()
-                                        if (!text.isNullOrBlank()) {
-                                            if (!isConnected) {
-                                                android.widget.Toast.makeText(context, "AI Clip: Hub disconnected; not sent", android.widget.Toast.LENGTH_LONG).show()
-                                            } else if (!signalRClient.legacyAiEnabled.value && signalRClient.selectedT3Id.value == null) {
-                                                android.widget.Toast.makeText(context, "Open AI and choose a T3 session first", android.widget.Toast.LENGTH_LONG).show()
-                                                mainViewModel.navigateTo(AppScreen.AGENTS)
-                                            } else {
-                                                val prompt = "Summarize and analyze the following content from my clipboard:\n\n$text"
-                                                signalRClient.sendAiMessage(prompt)
-                                                android.widget.Toast.makeText(context, "AI Clip: message sent or session starting", android.widget.Toast.LENGTH_SHORT).show()
-                                                mainViewModel.navigateTo(AppScreen.AGENTS)
-                                            }
-                                        } else {
-                                            android.widget.Toast.makeText(context, "Clipboard is empty", android.widget.Toast.LENGTH_SHORT).show()
-                                        }
-                                    } else {
-                                        android.widget.Toast.makeText(context, "Clipboard is empty", android.widget.Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
-                            ) {
-                                Icon(Icons.Default.SmartToy, null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("AI Clip", fontSize = 12.sp)
-                            }
-                            }
-
-                            Button(
-                                onClick = {
-                                    signalRClient.requestVoiceCapture(com.omni.sync.data.repository.SignalRClient.VoiceMode.JARVIS)
-                                },
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                            ) {
-                                Icon(Icons.Default.Mic, null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("Jarvis", fontSize = 12.sp)
-                            }
-
-                            Button(
-                                onClick = {
-                                    signalRClient.requestVoiceCapture(com.omni.sync.data.repository.SignalRClient.VoiceMode.TYPE)
-                                },
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)
-                            ) {
-                                Icon(Icons.Default.Mic, null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("Type", fontSize = 12.sp)
-                            }
-                        }
-    
-                        Spacer(modifier = Modifier.height(8.dp))                    
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            Button(
-                                onClick = {
-                                    mainViewModel.addLog("Toggling TV...", LogType.INFO)
-                                    signalRClient.executeCommand("B:\\GDrive\\Tools\\05 Automation\\TVActive3\\tv_toggle.bat")
-                                },
-                                modifier = Modifier.weight(1f).padding(end = 4.dp)
-                            ) {
-                                Text("TV")
-                            }
-                            
-                            Button(
-                                onClick = {
-                                    mainViewModel.sendWakeOnLan(appConfig.wakeOnLanMac)
-                                },
-                                modifier = Modifier.weight(1f).padding(start = 4.dp, end = 4.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)
-                            ) {
-                                Text("WOL")
-                            }
-
-                            Button(
-                                onClick = {
-                                    mainViewModel.addLog("Capturing ADB logs...", LogType.INFO)
-                                    val scriptPath = "D:\\SSDProjects\\Omni\\OmniSync.Android\\extractcrash.py"
-                                    signalRClient.executeCommand("python \"$scriptPath\"")
-                                },
-                                modifier = Modifier.weight(1f).padding(start = 4.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
-                            ) {
-                                Text("ADB Log")
-                            }
-                        }
-                        
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Spacer(modifier = Modifier.height(8.dp))
-                        
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            Button(
-                                onClick = {
-                                    mainViewModel.clearLogs() 
-                                    mainViewModel.addLog("Logs cleared", LogType.INFO)
-                                },
-                                modifier = Modifier.weight(1f).padding(end = 4.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
-                            ) {
-                                Text("Clear Logs")
-                            }
-
-                            Button(
-                                onClick = { mainViewModel.navigateTo(AppScreen.SETTINGS) },
-                                modifier = Modifier.weight(1f).padding(start = 4.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer)
-                            ) {
-                                Icon(Icons.Default.Settings, null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("Settings")
-                            }
-                        }
-                    }
-                }
-            }
-            
-            // Logs Header
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (isShowingHubLogs) "Hub Log" else "Activity Log",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = {
-                            val allLogs = displayLogs.joinToString("\n") { 
-                                "[${java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(it.timestamp))}] ${it.message}" 
-                            }
-                            clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(allLogs))
-                            mainViewModel.addLog("Logs copied to clipboard", LogType.SUCCESS)
-                        }) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy All Logs")
-                        }
-
-                        Spacer(modifier = Modifier.width(8.dp))
-
-                        TextButton(onClick = { 
-                            if (!isShowingHubLogs) {
-                                mainViewModel.fetchHubLogs(signalRClient)
-                                mainViewModel.toggleLogSource()
-                            } else {
-                                mainViewModel.toggleLogSource()
-                            }
-                        }) {
-                            Text(if (isShowingHubLogs) "Show App Log" else "Fetch Hub Log")
-                        }
-                    }
-                }
-            }
-
-            // Logs Section
-            items(displayLogs) { log ->
-                LogItem(log)
             }
         }
     }
 }
+
+/** 12dp space between dashboard blocks (LazyColumn spacing would also split the log rows). */
+private fun androidx.compose.foundation.lazy.LazyListScope.gap() = item { Spacer(Modifier.height(OmniSpace.S3)) }
 
 @Composable
-fun LogItem(log: LogEntry) {
-    val backgroundColor = when (log.type) {
-        LogType.SUCCESS -> Color(0xFF4CAF50).copy(alpha = 0.1f)
-        LogType.ERROR -> Color(0xFFF44336).copy(alpha = 0.1f)
-        LogType.WARNING -> Color(0xFFFF9800).copy(alpha = 0.1f)
-        LogType.INFO -> Color.Transparent
-    }
-    
-    val textColor = when (log.type) {
-        LogType.SUCCESS -> Color(0xFF4CAF50)
-        LogType.ERROR -> Color(0xFFF44336)
-        LogType.WARNING -> Color(0xFFFF9800)
-        LogType.INFO -> MaterialTheme.colorScheme.onSurface
-    }
-    
-    androidx.compose.foundation.text.selection.SelectionContainer {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(backgroundColor)
-                .padding(vertical = 4.dp, horizontal = 8.dp)
-        ) {
-            Text(
-                text = "[${java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(log.timestamp))}]",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(end = 8.dp)
-            )
-            Text(
-                text = log.message,
-                style = MaterialTheme.typography.bodySmall,
-                color = textColor
-            )
+private fun DashboardTopBar(onSettings: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(start = OmniSpace.S4, end = OmniSpace.S1),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("OmniSync", style = MaterialTheme.typography.titleLarge, color = OmniColors.Text, modifier = Modifier.weight(1f))
+        IconButton(onClick = onSettings) {
+            Icon(Icons.Default.Settings, contentDescription = "Settings", tint = OmniColors.Muted)
         }
     }
 }
 
+/** Hub link status. Carries the glow: it's the one thing that decides whether anything else works. */
 @Composable
 fun HubConnectionCard(
     connectionStatus: ConnectionStatus,
@@ -460,267 +217,262 @@ fun HubConnectionCard(
     onReconnect: () -> Unit,
     onWake: () -> Unit
 ) {
-    val statusColor = when (connectionStatus) {
-        ConnectionStatus.CONNECTED -> Color(0xFF4CAF50)
-        ConnectionStatus.ERROR -> Color(0xFFF44336)
-        ConnectionStatus.DISCONNECTED -> Color(0xFFFF9800)
-        ConnectionStatus.UNKNOWN -> Color(0xFF9E9E9E)
+    val (statusText, tone) = when (connectionStatus) {
+        ConnectionStatus.CONNECTED -> "Connected" to Tone.Ok
+        ConnectionStatus.DISCONNECTED -> "Disconnected" to Tone.Warn
+        ConnectionStatus.ERROR -> "Connection error" to Tone.Bad
+        ConnectionStatus.UNKNOWN -> "Connecting" to Tone.Neutral
     }
-    
-    val statusIcon = when (connectionStatus) {
-        ConnectionStatus.CONNECTED -> Icons.Filled.CheckCircle
-        else -> Icons.Filled.Error
-    }
-    
-    val statusText = when (connectionStatus) {
-        ConnectionStatus.CONNECTED -> "Connected"
-        ConnectionStatus.DISCONNECTED -> "Disconnected"
-        ConnectionStatus.ERROR -> "Connection Error"
-        ConnectionStatus.UNKNOWN -> "Unknown Status"
-    }
-    
-        Card(
-    
-            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-    
-            colors = CardDefaults.cardColors(
-    
-                containerColor = statusColor.copy(alpha = 0.1f)
-    
-            )
-    
-        ) {
-    
-            Column(modifier = Modifier.padding(16.dp)) {
-    
-                Row(
-    
-                    modifier = Modifier.fillMaxWidth(),
-    
-                    horizontalArrangement = Arrangement.SpaceBetween,
-    
-                    verticalAlignment = Alignment.CenterVertically
-    
-                ) {
-    
-                    Row(
-    
-                        verticalAlignment = Alignment.CenterVertically,
-    
-                        modifier = Modifier.weight(1f)
-    
-                    ) {
-    
-                        Icon(
-    
-                            imageVector = statusIcon,
-    
-                            contentDescription = "Connection Status",
-    
-                            tint = statusColor,
-    
-                            modifier = Modifier.size(32.dp)
-    
-                        )
-    
-                        Spacer(modifier = Modifier.width(8.dp))
-    
-                        Column(modifier = Modifier.weight(1f)) {
-    
-                            Text(
-    
-                                text = "Hub Connection",
-    
-                                style = MaterialTheme.typography.titleMedium,
-    
-                                fontWeight = FontWeight.Bold
-    
-                            )
-    
-                            Text(
-    
-                                text = statusText,
-    
-                                style = MaterialTheme.typography.bodyMedium,
-    
-                                fontWeight = FontWeight.SemiBold,
-    
-                                color = statusColor
-    
-                            )
-    
-                            if (connectionMessage.isNotBlank() && connectionMessage != statusText) {
-    
-                                Text(
-    
-                                    text = connectionMessage,
-    
-                                    style = MaterialTheme.typography.bodySmall,
-    
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-    
-                                    maxLines = 2
-    
-                                )
-    
-                            }
-    
-                        }
-    
-                    }
-    
-                    
-    
-                    // Show reconnect and wake buttons when not connected
-    
-                    if (connectionStatus != ConnectionStatus.CONNECTED) {
-    
-                        Row {
-    
-                            IconButton(onClick = onWake) {
-    
-                                Icon(
-    
-                                    imageVector = Icons.Filled.PowerSettingsNew,
-    
-                                    contentDescription = "Wake PC",
-    
-                                    tint = MaterialTheme.colorScheme.tertiary
-    
-                                )
-    
-                            }
-    
-                            IconButton(onClick = onReconnect) {
-    
-                                Icon(
-    
-                                    imageVector = Icons.Filled.Refresh,
-    
-                                    contentDescription = "Reconnect",
-    
-                                    tint = MaterialTheme.colorScheme.primary
-    
-                                )
-    
-                            }
-    
-                        }
-    
-                    }
-    
-                }
-    
-            }
-    
+    val connected = connectionStatus == ConnectionStatus.CONNECTED
+
+    OmniCard(Modifier.fillMaxWidth(), glow = true) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            StatusDot(tone)
+            Spacer(Modifier.width(OmniSpace.S2))
+            Text("PC link", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            StatusBadge(statusText, tone)
         }
-    
+        if (connectionMessage.isNotBlank() && !connectionMessage.equals(statusText, ignoreCase = true)) {
+            Text(
+                connectionMessage, style = MaterialTheme.typography.bodySmall, color = OmniColors.Muted, maxLines = 2,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = OmniSpace.S1)
+            )
+        }
+        if (!connected) {
+            Row(Modifier.padding(top = OmniSpace.S3), horizontalArrangement = Arrangement.spacedBy(OmniSpace.S2)) {
+                OmniButton(onWake, Modifier.weight(1f), OmniButtonVariant.Primary) {
+                    Icon(Icons.Default.PowerSettingsNew, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(OmniSpace.S2))
+                    Text("Wake PC")
+                }
+                OmniButton(onReconnect, Modifier.weight(1f)) { Text("Reconnect") }
+            }
+            Text(
+                "Waking from outside home needs UDP port 9 forwarded to the PC, with a fixed IP for its MAC address.",
+                style = MaterialTheme.typography.bodySmall, color = OmniColors.Muted, modifier = Modifier.padding(top = OmniSpace.S2)
+            )
+        }
     }
-    
-    @Composable
-    
-    fun SleepTrackingCard(
-    
-        isSleeping: Boolean,
-    
-        duration: String,
-    
-        onStartSleep: () -> Unit,
-    
-        onWokeUp: () -> Unit
-    
+}
+
+/** Grid of PC shortcuts. Jarvis is the primary action while the Hub is reachable. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuickActions(
+    isConnected: Boolean,
+    onJarvis: () -> Unit,
+    onType: () -> Unit,
+    onAiClip: () -> Unit,
+    onSleepPc: () -> Unit,
+    onTv: () -> Unit,
+    onWake: () -> Unit,
+    onAdbLog: () -> Unit,
+    onShutdown: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(OmniSpace.S2)) {
+        SectionLabel("Quick actions", Modifier.padding(top = OmniSpace.S2))
+        Row(horizontalArrangement = Arrangement.spacedBy(OmniSpace.S2)) {
+            OmniButton(onJarvis, Modifier.weight(1f), if (isConnected) OmniButtonVariant.Primary else OmniButtonVariant.Secondary) {
+                Text("Jarvis", maxLines = 1)
+            }
+            OmniButton(onType, Modifier.weight(1f)) {
+                Text("Voice type", maxLines = 1)
+            }
+            // TooltipBox ignores a weight modifier, so the Box owns the width.
+            Box(Modifier.weight(1f)) {
+                TooltipBox(
+                    positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                    tooltip = { PlainTooltip { Text("Send clipboard text to your selected T3 session. Choose a session in AI first. In Legacy mode, uses the original AI session.") } },
+                    state = rememberTooltipState()
+                ) {
+                    OmniButton(onAiClip, Modifier.fillMaxWidth()) {
+                        Text("AI clip", maxLines = 1)
+                    }
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(OmniSpace.S2)) {
+            OmniButton(onSleepPc, Modifier.weight(1f)) { Text("Sleep PC", maxLines = 1) }
+            OmniButton(onTv, Modifier.weight(1f)) { Text("TV", maxLines = 1) }
+            OmniButton(onWake, Modifier.weight(1f)) { Text("Wake PC", maxLines = 1) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(OmniSpace.S2)) {
+            OmniButton(onAdbLog, Modifier.weight(1f)) { Text("Capture ADB log", maxLines = 1) }
+            OmniButton(onShutdown, Modifier.weight(1f), OmniButtonVariant.Danger) { Text("Shut down PC", maxLines = 1) }
+        }
+    }
+}
+
+/** Sends the clipboard to the selected T3 session (or legacy AI) and opens the AI screen. */
+private fun sendClipboardToAi(context: Context, isConnected: Boolean, signalRClient: SignalRClient, mainViewModel: MainViewModel) {
+    fun toast(msg: String, long: Boolean = false) =
+        android.widget.Toast.makeText(context, msg, if (long) android.widget.Toast.LENGTH_LONG else android.widget.Toast.LENGTH_SHORT).show()
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+    val text = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+    when {
+        text.isNullOrBlank() -> toast("Clipboard is empty")
+        !isConnected -> toast("Not sent: the Hub is disconnected", long = true)
+        !signalRClient.legacyAiEnabled.value && signalRClient.selectedT3Id.value == null -> {
+            toast("Open AI and choose a T3 session first", long = true)
+            mainViewModel.navigateTo(AppScreen.AGENTS)
+        }
+        else -> {
+            signalRClient.sendAiMessage("Summarize and analyze the following content from my clipboard:\n\n$text")
+            toast("Sent clipboard to AI")
+            mainViewModel.navigateTo(AppScreen.AGENTS)
+        }
+    }
+}
+
+@Composable
+fun SleepTrackingCard(isSleeping: Boolean, duration: String, onStartSleep: () -> Unit, onWokeUp: () -> Unit) {
+    OmniCard(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Sleep", style = MaterialTheme.typography.titleMedium)
+                if (isSleeping) {
+                    Text(duration, style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"))
+                    Text("Estimated so far", style = MaterialTheme.typography.bodySmall, color = OmniColors.Muted)
+                } else {
+                    Text("Not tracking", style = MaterialTheme.typography.bodySmall, color = OmniColors.Muted)
+                }
+            }
+            if (isSleeping) {
+                OmniButton(onWokeUp) { Text("Woke up") }
+            } else {
+                OmniButton(onStartSleep) { Text("Start sleep") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AndroidUpdateCard(state: AndroidUpdateState, updateManager: AndroidUpdateManager, hubUrl: String, apiKey: String) {
+    val busy = state.phase == AndroidUpdatePhase.CHECKING ||
+        state.phase == AndroidUpdatePhase.DOWNLOADING ||
+        state.phase == AndroidUpdatePhase.INSTALLING
+    val installable = state.phase == AndroidUpdatePhase.AVAILABLE || state.phase == AndroidUpdatePhase.PERMISSION_REQUIRED
+    val actionLabel = when (state.phase) {
+        AndroidUpdatePhase.AVAILABLE -> "Install update"
+        AndroidUpdatePhase.PERMISSION_REQUIRED -> "Continue install"
+        else -> "Check for update"
+    }
+
+    // Nothing to do: one quiet line instead of a whole card.
+    if (state.phase == AndroidUpdatePhase.CURRENT || state.phase == AndroidUpdatePhase.IDLE) {
+        Row(Modifier.fillMaxWidth().padding(start = OmniSpace.S1), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (state.phase == AndroidUpdatePhase.CURRENT) "App is up to date" else "App updates come from the Hub",
+                style = MaterialTheme.typography.bodySmall, color = OmniColors.Muted, modifier = Modifier.weight(1f)
+            )
+            OmniButton(
+                onClick = { updateManager.checkForUpdate(hubUrl, apiKey) },
+                variant = OmniButtonVariant.Ghost) { Text("Check now") }
+        }
+        return
+    }
+
+    OmniCard(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("App update", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            if (installable) StatusBadge("Available", Tone.Accent)
+        }
+        if (state.message.isNotBlank()) {
+            Text(state.message, style = MaterialTheme.typography.bodySmall, color = OmniColors.Muted, modifier = Modifier.padding(top = OmniSpace.S1))
+        }
+        if (state.progressPercent != null) {
+            LinearProgressIndicator(
+                progress = { state.progressPercent / 100f },
+                modifier = Modifier.fillMaxWidth().padding(top = OmniSpace.S2),
+                color = OmniColors.Accent,
+                trackColor = OmniColors.Surface3
+            )
+        }
+        OmniButton(
+            onClick = {
+                if (installable) updateManager.installAvailableUpdate(hubUrl, apiKey)
+                else updateManager.checkForUpdate(hubUrl, apiKey)
+            },
+            modifier = Modifier.padding(top = OmniSpace.S3),
+            enabled = !busy
+        ) {
+            if (busy) {
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = OmniColors.Muted)
+                Spacer(Modifier.width(OmniSpace.S2))
+            }
+            Text(actionLabel)
+        }
+    }
+}
+
+/** Log title, App/Hub source switch, and copy/clear actions. */
+@Composable
+private fun LogHeader(showingHub: Boolean, onShowApp: () -> Unit, onShowHub: () -> Unit, onCopy: () -> Unit, onClear: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = OmniSpace.S2), verticalAlignment = Alignment.CenterVertically) {
+        SectionLabel("Log", Modifier.weight(1f))
+        Segmented(listOf("App", "Hub"), if (showingHub) 1 else 0) { if (it == 0) onShowApp() else onShowHub() }
+        IconButton(onClick = onCopy) {
+            Icon(Icons.Default.ContentCopy, contentDescription = "Copy log", tint = OmniColors.Muted, modifier = Modifier.size(18.dp))
+        }
+        if (!showingHub) {
+            OmniButton(onClick = onClear, variant = OmniButtonVariant.Ghost) { Text("Clear") }
+        }
+    }
+}
+
+/** Small segmented control (gallery .o-seg). */
+@Composable
+private fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    val shape = MaterialTheme.shapes.small
+    Row(
+        Modifier.border(1.dp, OmniColors.Border, shape).background(OmniColors.Surface, shape).padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-    
-        Card(
-    
-            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-    
-            colors = CardDefaults.cardColors(
-    
-                containerColor = if (isSleeping) Color(0xFF3F51B5).copy(alpha = 0.1f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-    
-            )
-    
-        ) {
-    
-            Column(modifier = Modifier.padding(16.dp)) {
-    
-                Row(
-    
-                    modifier = Modifier.fillMaxWidth(),
-    
-                    horizontalArrangement = Arrangement.SpaceBetween,
-    
-                    verticalAlignment = Alignment.CenterVertically
-    
-                ) {
-    
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-    
-                        Icon(
-    
-                            imageVector = if (isSleeping) Icons.Default.CheckCircle else Icons.Default.Refresh,
-    
-                            contentDescription = "Sleep Status",
-    
-                            tint = if (isSleeping) Color(0xFF3F51B5) else MaterialTheme.colorScheme.outline,
-    
-                            modifier = Modifier.size(32.dp)
-    
-                        )
-    
-                        Spacer(modifier = Modifier.width(8.dp))
-    
-                        Column {
-    
-                            Text(
-    
-                                text = "Sleep Tracking",
-    
-                                style = MaterialTheme.typography.titleMedium,
-    
-                                fontWeight = FontWeight.Bold
-    
-                            )
-    
-                            Text(
-    
-                                text = if (isSleeping) "Estimated sleep: $duration" else "Not tracking sleep",
-    
-                                style = MaterialTheme.typography.bodyMedium,
-    
-                                color = if (isSleeping) Color(0xFF3F51B5) else MaterialTheme.colorScheme.onSurfaceVariant
-    
-                            )
-    
-                        }
-    
-                    }
-    
-                    
-    
-                    if (isSleeping) {
-    
-                        Button(onClick = onWokeUp) {
-    
-                            Text("Woke up")
-    
-                        }
-    
-                    } else {
-    
-                        OutlinedButton(onClick = onStartSleep) {
-    
-                            Text("Start Sleep")
-    
-                        }
-    
-                    }
-    
+        options.forEachIndexed { i, label ->
+            val active = i == selected
+            Surface(
+                onClick = { onSelect(i) },
+                shape = MaterialTheme.shapes.extraSmall,
+                color = if (active) OmniColors.Surface3 else OmniColors.Surface,
+                contentColor = if (active) OmniColors.Text else OmniColors.Muted,
+                modifier = Modifier.heightIn(min = 32.dp)
+            ) {
+                Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                    Text(label, style = MaterialTheme.typography.labelMedium)
                 }
-    
             }
-    
         }
-    
     }
+}
+
+/** One log row: mono time, then the message. Only non-info rows get a status color. */
+@Composable
+fun LogItem(log: LogEntry) {
+    val textColor = when (log.type) {
+        LogType.SUCCESS -> OmniColors.Ok
+        LogType.ERROR -> OmniColors.Bad
+        LogType.WARNING -> OmniColors.Warn
+        LogType.INFO -> OmniColors.Text
+    }
+    // Long lines are cut to 2 lines; tap to expand (expanded text is selectable).
+    var expanded by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth()
+            .clickable { expanded = !expanded }
+            .padding(vertical = 3.dp)
+    ) {
+        Text(
+            clock(log.timestamp),
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            color = OmniColors.Faint,
+            modifier = Modifier.padding(end = OmniSpace.S2)
+        )
+        if (expanded) {
+            androidx.compose.foundation.text.selection.SelectionContainer {
+                Text(log.message, style = MaterialTheme.typography.bodySmall, color = textColor)
+            }
+        } else {
+            Text(log.message, style = MaterialTheme.typography.bodySmall, color = textColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}

@@ -37,6 +37,8 @@ import com.omni.sync.data.repository.AgentSessionState
 import com.omni.sync.utils.AgentInboxStore
 import com.omni.sync.utils.AgentLocalState
 import kotlinx.coroutines.delay
+import omni.ui.OmniColors
+import androidx.compose.ui.graphics.lerp
 
 // ---------- palette (mockup v4 semantics on top of the app theme) ----------
 
@@ -52,13 +54,14 @@ data class AgentPalette(
 )
 
 private val DarkAgentPalette = AgentPalette(
-    surface = Color(0xFF151516), surfaceAlt = Color(0xFF121214), raised = Color(0xFF242427), line = Color(0xFF2F2F33), lineStrong = Color(0xFF45454A),
-    text = Color(0xFFF1F1F2), muted = Color(0xFF9B9BA1), faint = Color(0xFF6E6E75),
-    red = Color(0xFFEF8585), redBg = Color(0xFF2B1C1F), redLine = Color(0xFF5E3A3F),
-    green = Color(0xFF6FD39A), greenBg = Color(0xFF17251C), greenLine = Color(0xFF34523F),
-    yellow = Color(0xFFE6C76F), yellowBg = Color(0xFF29230F), yellowLine = Color(0xFF5A4C22),
-    blue = Color(0xFF8FB8F5), blueBg = Color(0xFF18202D), blueLine = Color(0xFF34465F),
-    grey = Color(0xFF6C6C72)
+    surface = OmniColors.Surface, surfaceAlt = OmniColors.Bg, raised = OmniColors.Surface2, line = OmniColors.Border, lineStrong = OmniColors.BorderStrong,
+    text = OmniColors.Text, muted = OmniColors.Muted, faint = OmniColors.Faint,
+    red = OmniColors.Bad, redBg = lerp(OmniColors.Surface, OmniColors.Bad, .10f), redLine = lerp(OmniColors.Border, OmniColors.Bad, .35f),
+    green = OmniColors.Ok, greenBg = lerp(OmniColors.Surface, OmniColors.Ok, .10f), greenLine = lerp(OmniColors.Border, OmniColors.Ok, .35f),
+    yellow = OmniColors.Warn, yellowBg = lerp(OmniColors.Surface, OmniColors.Warn, .10f), yellowLine = lerp(OmniColors.Border, OmniColors.Warn, .35f),
+    // "blue" is the agent screens' highlight colour; in OmniUI that is the ember accent.
+    blue = OmniColors.AccentText, blueBg = lerp(OmniColors.Surface, OmniColors.Accent, .14f), blueLine = lerp(OmniColors.Border, OmniColors.Accent, .45f),
+    grey = OmniColors.Faint
 )
 
 private val LightAgentPalette = AgentPalette(

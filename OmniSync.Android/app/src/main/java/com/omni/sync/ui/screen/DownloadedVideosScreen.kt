@@ -21,6 +21,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.omni.sync.viewmodel.FilesViewModel
 import java.text.SimpleDateFormat
 import java.util.Locale
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -164,21 +166,23 @@ fun DownloadedVideosScreen(
                 )
             },
             confirmButton = {
-                Button(
+                OmniButton(
                     onClick = {
                         showPasswordDialog = false
                         filesViewModel.openDownloadedFile(selectedVideo!!, password)
                         password = ""
-                    }
+                    },
+                    variant = OmniButtonVariant.Primary
                 ) {
                     Text("Play")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { 
+                OmniButton(onClick = { 
                     showPasswordDialog = false
                     password = ""
-                }) {
+                },
+                    variant = OmniButtonVariant.Ghost) {
                     Text("Cancel")
                 }
             }
@@ -192,19 +196,18 @@ fun DownloadedVideosScreen(
             title = { Text("Delete Video") },
             text = { Text("Are you sure you want to delete '${selectedVideo!!.fileName}'? This cannot be undone.") },
             confirmButton = {
-                Button(
+                OmniButton(
                     onClick = {
                         filesViewModel.deleteDownloadedVideo(selectedVideo!!)
                         showDeleteDialog = false
                         Toast.makeText(context, "Video deleted", Toast.LENGTH_SHORT).show()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) {
+                    variant = OmniButtonVariant.Danger) {
                     Text("Delete")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
+                OmniButton(onClick = { showDeleteDialog = false }, variant = OmniButtonVariant.Ghost) {
                     Text("Cancel")
                 }
             }

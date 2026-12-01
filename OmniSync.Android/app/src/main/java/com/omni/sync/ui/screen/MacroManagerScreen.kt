@@ -28,6 +28,8 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.graphics.Color
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
 
 class MacroSyntaxVisualTransformation(
     private val parser: com.omni.sync.logic.macro.MacroParser,
@@ -357,19 +359,20 @@ fun MacroManagerScreen(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(
+                        OmniButton(
                             onClick = { runMacro(editorScript.text) },
-                            enabled = editorScript.text.isNotBlank()
+                            enabled = editorScript.text.isNotBlank(),
+                            variant = OmniButtonVariant.Ghost
                         ) {
                             Text("Test")
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         if (editingMacroId != null) {
-                            TextButton(onClick = { resetEditor() }) {
+                            OmniButton(onClick = { resetEditor() }, variant = OmniButtonVariant.Ghost) {
                                 Text("Cancel")
                             }
                         }
-                            Button(
+                            OmniButton(
                             onClick = {
                                 val currentScript = editorScript.text
                                 coroutineScope.launch {
@@ -584,13 +587,12 @@ fun MacroManagerScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                            Button(
+                            OmniButton(
                                 onClick = { 
                                     editorScript = TextFieldValue(script, TextRange(script.length))
                                     if (editorName.isBlank()) editorName = label
                                     showHelpDialog = false
                                 },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                 modifier = Modifier.height(32.dp)
                             ) {
                                 Text("Insert", style = MaterialTheme.typography.labelSmall)
@@ -600,7 +602,7 @@ fun MacroManagerScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showHelpDialog = false }) {
+                OmniButton(onClick = { showHelpDialog = false }, variant = OmniButtonVariant.Primary) {
                     Text("Got it")
                 }
             }
@@ -624,15 +626,16 @@ fun MacroManagerScreen(
                 }
             },
             confirmButton = {
-                Button(onClick = { 
+                OmniButton(onClick = { 
                     showInputDialog = false
                     currentMacroOnFinish?.invoke()
-                }) {
+                },
+                    variant = OmniButtonVariant.Primary) {
                     Text("Continue")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showInputDialog = false }) {
+                OmniButton(onClick = { showInputDialog = false }, variant = OmniButtonVariant.Ghost) {
                     Text("Cancel Macro")
                 }
             }
@@ -656,14 +659,13 @@ fun MacroManagerScreen(
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(macroProgress!!, style = MaterialTheme.typography.titleMedium)
                     Spacer(modifier = Modifier.height(24.dp))
-                    Button(
+                    OmniButton(
                         onClick = { 
                             // How to cancel coroutine? We need a job reference.
                             // For simplicity now, just clear UI.
                             macroProgress = null 
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                    ) {
+                        variant = OmniButtonVariant.Danger) {
                         Text("Stop")
                     }
                 }

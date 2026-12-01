@@ -23,6 +23,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
 
 data class CortexBlock(
     var name: String = "",
@@ -81,7 +83,7 @@ fun CortexTemplatesEditor(
                         }
                     },
                     actions = {
-                        TextButton(onClick = {
+                        OmniButton(onClick = {
                             try {
                                 val gson = Gson()
                                 val json = gson.toJson(templates)
@@ -90,7 +92,8 @@ fun CortexTemplatesEditor(
                             } catch (e: Exception) {
                                 jsonError = "Error saving: ${e.message}"
                             }
-                        }) {
+                        },
+                            variant = OmniButtonVariant.Ghost) {
                             Text("Save")
                         }
                     }
@@ -180,7 +183,7 @@ fun CortexTemplatesEditor(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                OmniButton(onClick = {
                     if (newTemplateName.isNotBlank()) {
                         templates[newTemplateName] = mutableListOf()
                         selectedTemplateKey = newTemplateName
@@ -188,12 +191,13 @@ fun CortexTemplatesEditor(
                         newTemplateName = ""
                         showAddTemplateDialog = false
                     }
-                }) {
+                },
+                    variant = OmniButtonVariant.Primary) {
                     Text("Add")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showAddTemplateDialog = false }) {
+                OmniButton(onClick = { showAddTemplateDialog = false }, variant = OmniButtonVariant.Ghost) {
                     Text("Cancel")
                 }
             }
@@ -272,7 +276,7 @@ fun BlockEditorRow(
                 horizontalArrangement = Arrangement.End
             ) {
                  Box {
-                     TextButton(onClick = { expanded = true }) {
+                     OmniButton(onClick = { expanded = true }, variant = OmniButtonVariant.Ghost) {
                          Text("Type: ${block.type.uppercase()}")
                          Icon(Icons.Default.ExpandMore, null)
                      }

@@ -62,6 +62,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.unit.sp
 import com.omni.sync.ui.components.VerticalScrollbar
 import com.omni.sync.ui.components.DirectoryPickerDialog
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -402,7 +404,7 @@ fun FilesScreen(
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (filesViewModel.isAbsoluteSearchPath(searchQuery)) {
-                        TextButton(onClick = { filesViewModel.openSearchPath(searchQuery) }) { Text("Go") }
+                        OmniButton(onClick = { filesViewModel.openSearchPath(searchQuery) }, variant = OmniButtonVariant.Ghost) { Text("Go") }
                     } else if (searchQuery.isNotEmpty()) {
                         IconButton(onClick = { filesViewModel.performSearch("") }) {
                             Icon(Icons.Default.Close, contentDescription = "Clear search")
@@ -423,14 +425,15 @@ fun FilesScreen(
                             Icon(Icons.Default.Close, contentDescription = "Exit selection")
                         }
                         Text("${bulkEntries.size} selected", modifier = Modifier.weight(1f))
-                        TextButton(onClick = {
+                        OmniButton(onClick = {
                             val selectable = fileSystemEntries.filter { it.name != ".." &&
                                 !it.path.startsWith("VIRTUAL_") &&
                                 !(it.path.length <= 3 && it.path.contains(':')) }.map { it.path }.toSet()
                             selectedPaths = if (selectedPaths.size == selectable.size) emptySet() else selectable
-                        }) { Text("All") }
+                        },
+                            variant = OmniButtonVariant.Ghost) { Text("All") }
                         Box {
-                            Button(onClick = { showBulkActions = true }, enabled = !bulkBusy) {
+                            OmniButton(onClick = { showBulkActions = true }, enabled = !bulkBusy) {
                                 Text("Actions")
                             }
                             DropdownMenu(expanded = showBulkActions, onDismissRequest = { showBulkActions = false }) {
@@ -742,7 +745,7 @@ fun FilesScreen(
                     Column(modifier = Modifier.padding(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                             Text("Manage Caches", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { filesViewModel.clearAllCaches() }) {
+                            OmniButton(onClick = { filesViewModel.clearAllCaches() }, variant = OmniButtonVariant.Ghost) {
                                 Text("Clear All", color = MaterialTheme.colorScheme.error)
                             }
                             IconButton(onClick = { showCachesList = false }, modifier = Modifier.size(24.dp)) {
@@ -791,20 +794,21 @@ fun FilesScreen(
                 )
             },
             confirmButton = {
-                Button(
+                OmniButton(
                     onClick = {
                         if (newFileName.isNotBlank()) {
                             filesViewModel.createNewFile(newFileName)
                             showCreateFileDialog = false
                             newFileName = ""
                         }
-                    }
+                    },
+                    variant = OmniButtonVariant.Primary
                 ) {
                     Text("Create")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showCreateFileDialog = false }) {
+                OmniButton(onClick = { showCreateFileDialog = false }, variant = OmniButtonVariant.Ghost) {
                     Text("Cancel")
                 }
             }
@@ -834,7 +838,7 @@ fun FilesScreen(
                 }
             },
             confirmButton = {
-                Button(
+                OmniButton(
                     onClick = {
                         if (filesViewModel.isGlobalPasswordSet()) {
                             if (filesViewModel.verifyGlobalPassword(passwordInput)) {
@@ -857,13 +861,14 @@ fun FilesScreen(
                                 passwordInput = ""
                             }
                         }
-                    }
+                    },
+                    variant = OmniButtonVariant.Primary
                 ) {
                     Text("Confirm")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showPasswordDialog = false; passwordInput = ""; passwordTargetEntry = null; passwordAction = null }) {
+                OmniButton(onClick = { showPasswordDialog = false; passwordInput = ""; passwordTargetEntry = null; passwordAction = null }, variant = OmniButtonVariant.Ghost) {
                     Text("Cancel")
                 }
             }
@@ -876,16 +881,15 @@ fun FilesScreen(
             title = { Text("Delete ${bulkEntries.size} selected items?") },
             text = { Text("Selected files and folders will be permanently deleted. This cannot be undone.") },
             confirmButton = {
-                Button(
+                OmniButton(
                     onClick = {
                         showBulkDeleteConfirmation = false
                         filesViewModel.performBulkFileOperation(bulkEntries.toList(), BulkFileOperation.DELETE)
                         selectedPaths = emptySet()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) { Text("Delete") }
+                    variant = OmniButtonVariant.Danger) { Text("Delete") }
             },
-            dismissButton = { TextButton(onClick = { showBulkDeleteConfirmation = false }) { Text("Cancel") } }
+            dismissButton = { OmniButton(onClick = { showBulkDeleteConfirmation = false }, variant = OmniButtonVariant.Ghost) { Text("Cancel") } }
         )
     }
 
@@ -903,7 +907,7 @@ fun FilesScreen(
                 }
             },
             confirmButton = {
-                Button(onClick = {
+                OmniButton(onClick = {
                     showBulkDownloadDialog = false
                     val entries = remoteFiles.toList()
                     if (bulkEncrypt && (!filesViewModel.isGlobalPasswordSet() || filesViewModel.getVerifiedPassword() == null)) {
@@ -916,9 +920,10 @@ fun FilesScreen(
                         filesViewModel.downloadFilesToApp(entries, filesViewModel.getVerifiedPassword(), bulkEncrypt)
                         selectedPaths = emptySet()
                     }
-                }) { Text("Download") }
+                },
+                    variant = OmniButtonVariant.Primary) { Text("Download") }
             },
-            dismissButton = { TextButton(onClick = { showBulkDownloadDialog = false }) { Text("Cancel") } }
+            dismissButton = { OmniButton(onClick = { showBulkDownloadDialog = false }, variant = OmniButtonVariant.Ghost) { Text("Cancel") } }
         )
     }
 
@@ -1015,7 +1020,7 @@ fun FilesScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showGitDialog = false }) {
+                OmniButton(onClick = { showGitDialog = false }, variant = OmniButtonVariant.Primary) {
                     Text("Close")
                 }
             }
@@ -1066,7 +1071,7 @@ fun FilesScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showDiffDialog = false }) {
+                OmniButton(onClick = { showDiffDialog = false }, variant = OmniButtonVariant.Primary) {
                     Text("Back")
                 }
             }
@@ -1394,17 +1399,18 @@ fun FileSystemEntryItem(
                     }
                 },
                 confirmButton = {
-                    Button(
+                    OmniButton(
                         onClick = {
                             showDownloadDialog = false
                             onDownloadVideo(entry, encrypt)
-                        }
+                        },
+                        variant = OmniButtonVariant.Primary
                     ) {
                         Text("Download")
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showDownloadDialog = false }) {
+                    OmniButton(onClick = { showDownloadDialog = false }, variant = OmniButtonVariant.Ghost) {
                         Text("Cancel")
                     }
                 }
@@ -1417,18 +1423,17 @@ fun FileSystemEntryItem(
                 title = { Text("Confirm Delete") },
                 text = { Text("Are you sure you want to delete '${entry.name}'? This action cannot be undone.") },
                 confirmButton = {
-                    Button(
+                    OmniButton(
                         onClick = {
                             showDeleteConfirmation = false
                             onDeleteByPath(entry.path)
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                    ) {
+                        variant = OmniButtonVariant.Danger) {
                         Text("Delete")
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showDeleteConfirmation = false }) {
+                    OmniButton(onClick = { showDeleteConfirmation = false }, variant = OmniButtonVariant.Ghost) {
                         Text("Cancel")
                     }
                 }

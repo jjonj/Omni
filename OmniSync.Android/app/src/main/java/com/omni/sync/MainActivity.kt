@@ -677,6 +677,10 @@ class MainActivity : ComponentActivity() {
                 diagramId = pendingOmniDesignId
             )
             AppScreen.TESTS -> com.omni.sync.ui.screen.TestsScreen()
+            AppScreen.WARTRIBES -> com.omni.sync.ui.screen.WartribesScreen(
+                parentPadding = paddingValues,
+                onExit = { mainViewModel.goBack() }
+            )
             AppScreen.TASKBOARD -> com.omni.sync.ui.screen.TaskBoardScreen(
                 signalR = signalRClient,
                 parentPadding = paddingValues,

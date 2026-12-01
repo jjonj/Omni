@@ -1,5 +1,6 @@
 package com.omni.sync.ui.screen
 
+import omni.ui.OmniSwitch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -71,6 +72,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
+import omni.ui.OmniColors
+import androidx.compose.ui.graphics.lerp
 
 /** Tonal surfaces, rounded session rows and unobtrusive actions follow T3 Android's hierarchy. */
 /** Downscale gallery imagery for the authenticated, chunked remote T3 transport. */
@@ -153,14 +158,11 @@ private data class AiPalette(
     val border: Color, val text: Color, val muted: Color, val accent: Color,
     val accentBg: Color, val green: Color, val amber: Color
 )
-@Composable private fun palette(): AiPalette = if (isSystemInDarkTheme()) AiPalette(
-    Color(0xFF101319), Color(0xFF191E26), Color(0xFF222A35), Color(0xFF2B394B),
-    Color(0xFF303946), Color(0xFFF1F3F6), Color(0xFF9DA8B8), Color(0xFFAFCEFF),
-    Color(0xFF334862), Color(0xFF81D6A7), Color(0xFFF1BD77)
-) else AiPalette(
-    Color(0xFFF8F9FB), Color.White, Color(0xFFF0F3F7), Color(0xFFE2ECFA),
-    Color(0xFFE0E4EA), Color(0xFF1B2533), Color(0xFF697789), Color(0xFF3262A4),
-    Color(0xFFDDEAFF), Color(0xFF267751), Color(0xFF98651A)
+// OmniUI tokens; the app is dark-only, so there is no light variant.
+@Composable private fun palette(): AiPalette = AiPalette(
+    bg = OmniColors.Bg, surface = OmniColors.Surface, raised = OmniColors.Surface2, selected = OmniColors.Surface3,
+    border = OmniColors.Border, text = OmniColors.Text, muted = OmniColors.Muted, accent = OmniColors.AccentText,
+    accentBg = lerp(OmniColors.Surface, OmniColors.Accent, .18f), green = OmniColors.Ok, amber = OmniColors.Warn
 )
 private fun AgentSessionUi.needsAttention() =
     (attention.isNotBlank() && !attention.equals("None", true)) ||
@@ -286,16 +288,16 @@ private fun AgentSessionUi.dotColor(p: AiPalette, readyAttention: Boolean = fals
         attention.contains("interrupted", true) || attention.contains("timeout", true)
     val unloaded = kind == "t3/chatgpt" && reachability != "Reachable"
     return when {
-        interrupted -> Color(0xFFF6A34A)
+        interrupted -> OmniColors.AccentText
         usageLimited -> p.amber
-        failed -> Color(0xFFE38D8D)
-        unloaded && working && recent -> Color(0xFF587A5D)
-        unloaded && recent -> Color(0xFF546C85)
-        unloaded -> Color(0xFF52525B)
-        working -> Color(0xFFA3E635)
+        failed -> OmniColors.Bad
+        unloaded && working && recent -> lerp(OmniColors.Faint, OmniColors.Ok, .4f)
+        unloaded && recent -> lerp(OmniColors.Faint, OmniColors.Info, .3f)
+        unloaded -> OmniColors.Faint
+        working -> OmniColors.Ok
         readyAttention -> p.amber
         needsAttention() -> p.amber
-        recent -> Color(0xFF88A9C8)
+        recent -> OmniColors.Text
         else -> p.muted
     }
 }
@@ -1495,16 +1497,17 @@ fun OmniAiModesScreen(
                         }
                         job?.error?.let { Text(it, color = p.amber, fontSize = 12.sp) }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { refreshAttentionRequests() },
+                            OmniButton(onClick = { refreshAttentionRequests() },
                                 enabled = online && !prepfileBusy) { Text("Check PC status") }
-                            Button(onClick = { startAnotherPrepfile() }, enabled = !prepfileBusy) {
+                            OmniButton(onClick = { startAnotherPrepfile() }, enabled = !prepfileBusy) {
                                 Text("New request")
                             }
                         }
-                        if (job == null && !prepfileBusy) TextButton(onClick = {
+                        if (job == null && !prepfileBusy) OmniButton(onClick = {
                             prepfileRequestSent = false
                             submitPrepfile()
-                        }, enabled = online && schedulerCarrier() != null) {
+                        }, enabled = online && schedulerCarrier() != null,
+                            variant = OmniButtonVariant.Ghost) {
                             Text("Retry with same ID (checks PC first)")
                         }
                     }
@@ -1539,7 +1542,7 @@ fun OmniAiModesScreen(
                 }
                 var projectDropdown by remember { mutableStateOf(false) }
                 Box {
-                    TextButton(enabled = !prepfileRequestSent, onClick = { projectDropdown = true }) {
+                    OmniButton(enabled = !prepfileRequestSent, onClick = { projectDropdown = true }, variant = OmniButtonVariant.Ghost) {
                         Text("Project: " + (nativeCatalog?.projects?.find { it.id == prepfileProjectId }
                             ?.title ?: "No project"))
                     }
@@ -1554,12 +1557,12 @@ fun OmniAiModesScreen(
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Create TaskBoard task", Modifier.weight(1f), color = p.text)
-                    Switch(prepfileTaskBoard, onCheckedChange = { prepfileTaskBoard = it },
+                    OmniSwitch(prepfileTaskBoard, onCheckedChange = { prepfileTaskBoard = it },
                         enabled = !prepfileRequestSent)
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Start implementation automatically", Modifier.weight(1f), color = p.text)
-                    Switch(prepfileHandoff, onCheckedChange = { prepfileHandoff = it },
+                    OmniSwitch(prepfileHandoff, onCheckedChange = { prepfileHandoff = it },
                         enabled = !prepfileRequestSent)
                 }
                 if (prepfileHandoff) {
@@ -1567,7 +1570,7 @@ fun OmniAiModesScreen(
                     val selectedModel = models.firstOrNull { it.key == prepfileModelKey }
                     var modelDropdown by remember { mutableStateOf(false) }
                     Box {
-                        TextButton(enabled = !prepfileRequestSent, onClick = { modelDropdown = true }) {
+                        OmniButton(enabled = !prepfileRequestSent, onClick = { modelDropdown = true }, variant = OmniButtonVariant.Ghost) {
                             Text("Implementation model: " + (selectedModel?.label ?: "Choose model"))
                         }
                         DropdownMenu(expanded = modelDropdown, onDismissRequest = { modelDropdown = false }) {
@@ -1591,21 +1594,23 @@ fun OmniAiModesScreen(
                         }
                     }
                 }
-                TextButton(enabled = !prepfileRequestSent && prepfileImages.size < 8,
-                    onClick = { prepfileImagePicker.launch(arrayOf("image/*")) }) {
+                OmniButton(enabled = !prepfileRequestSent && prepfileImages.size < 8,
+                    onClick = { prepfileImagePicker.launch(arrayOf("image/*")) },
+                    variant = OmniButtonVariant.Ghost) {
                     Text("Attach gallery images (${prepfileImages.size}/8)")
                 }
                 prepfileImages.forEachIndexed { index, image ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(image.lastPathSegment.orEmpty().take(70), Modifier.weight(1f),
                             color = p.muted, fontSize = 12.sp)
-                        TextButton(enabled = !prepfileRequestSent,
-                            onClick = { prepfileImages = prepfileImages.filterIndexed { i, _ -> i != index } }) {
+                        OmniButton(enabled = !prepfileRequestSent,
+                            onClick = { prepfileImages = prepfileImages.filterIndexed { i, _ -> i != index } },
+                            variant = OmniButtonVariant.Ghost) {
                             Text("Remove")
                         }
                     }
                 }
-                Button(onClick = { submitPrepfile() },
+                OmniButton(onClick = { submitPrepfile() },
                     enabled = !prepfileBusy && online && t3Connected &&
                         schedulerCarrier() != null && prepfileRequest.isNotBlank() &&
                         (!prepfileHandoff || nativeCatalog?.models?.any {
@@ -1625,16 +1630,17 @@ fun OmniAiModesScreen(
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(requestLabel, Modifier.weight(1f), maxLines = 2,
                                     overflow = TextOverflow.Ellipsis, color = p.muted, fontSize = 12.sp)
-                                TextButton(enabled = !prepfileBusy, onClick = {
+                                OmniButton(enabled = !prepfileBusy, onClick = {
                                     inspectPreviousPrepfile(previousId)
-                                }) { Text("Inspect") }
+                                },
+                                    variant = OmniButtonVariant.Ghost) { Text("Inspect") }
                             }
                         }
                     }
                 }
                 HorizontalDivider(color = p.border)
                 Text("PC prepfile jobs", style = MaterialTheme.typography.labelLarge, color = p.text)
-                TextButton(onClick = { refreshAttentionRequests() }) { Text("Refresh PC status") }
+                OmniButton(onClick = { refreshAttentionRequests() }, variant = OmniButtonVariant.Ghost) { Text("Refresh PC status") }
                 if (prepfileJobs.isEmpty()) Text("No PC jobs reported yet", color = p.muted)
                 prepfileJobs.asReversed().take(12).forEach { job ->
                     Column(Modifier.fillMaxWidth().background(p.raised, RoundedCornerShape(10.dp))
@@ -1669,7 +1675,7 @@ fun OmniAiModesScreen(
                         Text("$readyCount ready · ${visible.size} unresolved",
                             color = p.muted, fontSize = 12.sp)
                     }
-                    TextButton(onClick = { refreshAttentionRequests() }) { Text("Refresh") }
+                    OmniButton(onClick = { refreshAttentionRequests() }, variant = OmniButtonVariant.Ghost) { Text("Refresh") }
                 }
                 if (attentionError != null)
                     Text(attentionError!!, color = p.amber,
@@ -1712,7 +1718,7 @@ fun OmniAiModesScreen(
                                         }, color = if (waiting || snoozed) p.muted else p.amber,
                                             fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                     }
-                                    TextButton(onClick = {
+                                    OmniButton(onClick = {
                                         if (owner == null)
                                             attentionError = "Session unavailable. Refresh the session list."
                                         else {
@@ -1721,7 +1727,8 @@ fun OmniAiModesScreen(
                                             if (!waiting && !snoozed)
                                                 controlAttention(request, "attention_open")
                                         }
-                                    }) { Text(if (waiting || snoozed) "View" else "Open") }
+                                    },
+                                        variant = OmniButtonVariant.Ghost) { Text(if (waiting || snoozed) "View" else "Open") }
                                 }
                                 if (request.message.isNotBlank())
                                     Text(request.message, color = p.text, fontSize = 14.sp)
@@ -1735,13 +1742,15 @@ fun OmniAiModesScreen(
                                 Row(Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
-                                    TextButton(enabled = attentionBusy == null && !waiting,
+                                    OmniButton(enabled = attentionBusy == null && !waiting,
                                         onClick = {
                                             controlAttention(request, "attention_snooze", 10)
-                                        }) { Text("10 min") }
+                                        },
+                                        variant = OmniButtonVariant.Ghost) { Text("10 min") }
                                     Box {
-                                        TextButton(enabled = attentionBusy == null && !waiting,
-                                            onClick = { attentionSnoozeMenuFor = request.id }) {
+                                        OmniButton(enabled = attentionBusy == null && !waiting,
+                                            onClick = { attentionSnoozeMenuFor = request.id },
+                                            variant = OmniButtonVariant.Ghost) {
                                             Text("More snooze ▾")
                                         }
                                         DropdownMenu(expanded = attentionSnoozeMenuFor == request.id,
@@ -1760,8 +1769,9 @@ fun OmniAiModesScreen(
                                         }
                                     }
                                     Spacer(Modifier.weight(1f))
-                                    TextButton(enabled = attentionBusy == null,
-                                        onClick = { controlAttention(request, "attention_dismiss") }) {
+                                    OmniButton(enabled = attentionBusy == null,
+                                        onClick = { controlAttention(request, "attention_dismiss") },
+                                        variant = OmniButtonVariant.Ghost) {
                                         Text("Dismiss", color = p.muted)
                                     }
                                 }
@@ -1771,7 +1781,7 @@ fun OmniAiModesScreen(
                                         modifier = Modifier.fillMaxWidth(), singleLine = true,
                                         label = { Text("Minutes (1–10080)") })
                                     Row {
-                                        TextButton(enabled = attentionBusy == null, onClick = {
+                                        OmniButton(enabled = attentionBusy == null, onClick = {
                                             val minutes = attentionCustomMinutes.toIntOrNull()
                                             if (minutes == null || minutes !in 1..10080)
                                                 attentionError = "Choose 1–10080 minutes."
@@ -1779,8 +1789,9 @@ fun OmniAiModesScreen(
                                                 attentionCustomFor = null
                                                 controlAttention(request, "attention_snooze", minutes)
                                             }
-                                        }) { Text("Apply") }
-                                        TextButton(onClick = { attentionCustomFor = null }) {
+                                        },
+                                            variant = OmniButtonVariant.Ghost) { Text("Apply") }
+                                        OmniButton(onClick = { attentionCustomFor = null }, variant = OmniButtonVariant.Ghost) {
                                             Text("Cancel")
                                         }
                                     }
@@ -1852,7 +1863,7 @@ fun OmniAiModesScreen(
                             Text("After 5 minutes idle; force-closes open programs.",
                                 color = p.muted, style = MaterialTheme.typography.bodySmall)
                         }
-                        Switch(
+                        OmniSwitch(
                             checked = busyPolicy?.shutdownWhenIdle == true,
                             enabled = online && busyPolicy != null && !keepT3BusyUpdating,
                             onCheckedChange = { checked ->
@@ -1882,18 +1893,19 @@ fun OmniAiModesScreen(
                                 color = p.muted, style = MaterialTheme.typography.bodySmall
                             )
                         }
-                        TextButton(onClick = {
+                        OmniButton(onClick = {
                             dailyWorkEnabled = busyPolicy?.dailyWorkMinutes != null
                             dailyWorkHours = ((busyPolicy?.dailyWorkMinutes ?: 240) / 60).coerceIn(1, 12)
                             busySlotsOpen = false
                             dailyWorkOpen = true
-                        }, enabled = online && busyPolicy != null && !keepT3BusyUpdating) {
+                        }, enabled = online && busyPolicy != null && !keepT3BusyUpdating,
+                            variant = OmniButtonVariant.Ghost) {
                             Text("Configure")
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { busySlotsOpen = false }) { Text("Done") } }
+            confirmButton = { OmniButton(onClick = { busySlotsOpen = false }, variant = OmniButtonVariant.Primary) { Text("Done") } }
         )
     }
     if (confirmIdleShutdown) {
@@ -1902,7 +1914,7 @@ fun OmniAiModesScreen(
             title = { Text("Enable automatic PC shutdown?") },
             text = { Text("T3 will force Windows to shut down after sessions have been idle for 5 minutes. Unsaved work in other apps will be lost. The arm expires after 10 hours.") },
             confirmButton = {
-                TextButton(onClick = {
+                OmniButton(onClick = {
                     confirmIdleShutdown = false
                     keepT3BusyUpdating = true
                     scope.launch {
@@ -1910,9 +1922,10 @@ fun OmniAiModesScreen(
                         catch (error: Exception) { note = "Shutdown update failed: ${error.message}" }
                         finally { keepT3BusyUpdating = false }
                     }
-                }) { Text("Enable shutdown") }
+                },
+                    variant = OmniButtonVariant.Primary) { Text("Enable shutdown") }
             },
-            dismissButton = { TextButton(onClick = { confirmIdleShutdown = false }) { Text("Cancel") } }
+            dismissButton = { OmniButton(onClick = { confirmIdleShutdown = false }, variant = OmniButtonVariant.Ghost) { Text("Cancel") } }
         )
     }
     if (dailyWorkOpen) {
@@ -1923,7 +1936,7 @@ fun OmniAiModesScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("Enable each T3 launch", Modifier.weight(1f), color = p.text)
-                        Switch(checked = dailyWorkEnabled, onCheckedChange = { dailyWorkEnabled = it })
+                        OmniSwitch(checked = dailyWorkEnabled, onCheckedChange = { dailyWorkEnabled = it })
                     }
                     if (dailyWorkEnabled) {
                         Text("Work budget: $dailyWorkHours hours", color = p.text)
@@ -1941,7 +1954,7 @@ fun OmniAiModesScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                OmniButton(onClick = {
                     dailyWorkOpen = false
                     keepT3BusyUpdating = true
                     scope.launch {
@@ -1955,9 +1968,10 @@ fun OmniAiModesScreen(
                             note = "Daily work update failed: ${error.message}"
                         } finally { keepT3BusyUpdating = false }
                     }
-                }, enabled = online && busyPolicy != null && !keepT3BusyUpdating) { Text("Save") }
+                }, enabled = online && busyPolicy != null && !keepT3BusyUpdating,
+                    variant = OmniButtonVariant.Primary) { Text("Save") }
             },
-            dismissButton = { TextButton(onClick = { dailyWorkOpen = false }) { Text("Cancel") } }
+            dismissButton = { OmniButton(onClick = { dailyWorkOpen = false }, variant = OmniButtonVariant.Ghost) { Text("Cancel") } }
         )
     }
     if (pendingBusyMinutes != null) {
@@ -1966,8 +1980,8 @@ fun OmniAiModesScreen(
             title = { Text("Timed T3 work") },
             text = { Text("Keep assigning work for ${pendingBusyMinutes!! / 60} hour(s), then let running sessions finish. Once all T3 sessions are idle, Windows will force shutdown, closing other apps without saving.") },
             confirmButton = {
-                TextButton(onClick = {
-                    val minutes = pendingBusyMinutes ?: return@TextButton
+                OmniButton(onClick = {
+                    val minutes = pendingBusyMinutes ?: return@OmniButton
                     pendingBusyMinutes = null
                     keepT3BusyUpdating = true
                     scope.launch {
@@ -1975,9 +1989,10 @@ fun OmniAiModesScreen(
                         catch (error: Exception) { note = "Timed run failed: " + error.message }
                         finally { keepT3BusyUpdating = false }
                     }
-                }) { Text("Start") }
+                },
+                    variant = OmniButtonVariant.Primary) { Text("Start") }
             },
-            dismissButton = { TextButton(onClick = { pendingBusyMinutes = null }) { Text("Cancel") } }
+            dismissButton = { OmniButton(onClick = { pendingBusyMinutes = null }, variant = OmniButtonVariant.Ghost) { Text("Cancel") } }
         )
     }
     if (humanInbox) {
@@ -2050,7 +2065,7 @@ fun OmniAiModesScreen(
                         Text(if (effectiveBusySlots > 0) "Busy $effectiveBusySlots" else "Busy",
                             color = if (effectiveBusySlots > 0) p.green else p.muted,
                             fontSize = 11.sp, maxLines = 1)
-                        Switch(checked = effectiveBusySlots > 0,
+                        OmniSwitch(checked = effectiveBusySlots > 0,
                             enabled = online && busyPolicy != null && !keepT3BusyUpdating,
                             onCheckedChange = null,
                             modifier = Modifier.size(width = 43.dp, height = 36.dp)
@@ -2552,8 +2567,9 @@ fun OmniAiModesScreen(
                     // Settled native threads stay out of the list until asked for.
                     if (nativeList && sessionSearch.isBlank() &&
                         (sessionFilter == "All" || sessionFilter == "Settled")) item(key = "settled-toggle") {
-                        TextButton(onClick = { sessionFilter = if (sessionFilter == "Settled") "All" else "Settled" },
-                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                        OmniButton(onClick = { sessionFilter = if (sessionFilter == "Settled") "All" else "Settled" },
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                            variant = OmniButtonVariant.Ghost) {
                             Text(if (sessionFilter == "Settled") "Back to active threads" else "Show settled threads",
                                 color = p.muted, fontSize = 12.sp)
                         }
@@ -2573,10 +2589,11 @@ fun OmniAiModesScreen(
                                 else if (online) "Try another filter or create a session"
                                 else "Cached conversations will appear here when available",
                                 color = p.muted, style = MaterialTheme.typography.bodySmall)
-                            TextButton(onClick = {
+                            OmniButton(onClick = {
                                 if (online) scope.launch { client.refresh() }
                                 else signalRClient.startConnection()
-                            }) { Text(if (online) "Refresh" else "Reconnect") }
+                            },
+                                variant = OmniButtonVariant.Ghost) { Text(if (online) "Refresh" else "Reconnect") }
                         }
                     }
                 }
@@ -2674,10 +2691,11 @@ fun OmniAiModesScreen(
                         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 64.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (older != null) item {
-                            TextButton(onClick = {
+                            OmniButton(onClick = {
                                 followingLatest = false
                                 scope.launch { client.loadOlderHistory() }
-                            }, enabled = online, modifier = Modifier.fillMaxWidth()) {
+                            }, enabled = online, modifier = Modifier.fillMaxWidth(),
+                                variant = OmniButtonVariant.Ghost) {
                                 Icon(Icons.Default.History, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp)); Text("Load earlier messages")
                             }
@@ -2687,9 +2705,10 @@ fun OmniAiModesScreen(
                                 Text(historyNotice!!, Modifier.weight(1f), color = p.muted,
                                     style = MaterialTheme.typography.labelSmall)
                                 if (online && historyNotice!!.contains("failed", ignoreCase = true))
-                                    TextButton(onClick = {
+                                    OmniButton(onClick = {
                                         selectedKey?.let { key -> scope.launch { client.select(key, reload = true) } }
-                                    }) { Text("Retry") }
+                                    },
+                                        variant = OmniButtonVariant.Ghost) { Text("Retry") }
                             }
                         }
                         if (conversationHistory.isEmpty() && threadOutbox.isEmpty()) item {
@@ -2745,8 +2764,8 @@ fun OmniAiModesScreen(
                             if (canStop && stoppingKey != selected?.key) {
                                 Spacer(Modifier.width(6.dp))
                                 Box(Modifier.width(1.dp).height(16.dp).background(p.border))
-                                TextButton(onClick = { stop() }, enabled = !actionBusy && !rowControlBusy,
-                                    contentPadding = PaddingValues(horizontal = 10.dp)) {
+                                OmniButton(onClick = { stop() }, enabled = !actionBusy && !rowControlBusy,
+                                    variant = OmniButtonVariant.Ghost) {
                                     Text("Stop", fontSize = 12.sp)
                                 }
                             } else Spacer(Modifier.width(10.dp))
@@ -2755,13 +2774,13 @@ fun OmniAiModesScreen(
                             Spacer(Modifier.width(6.dp))
                             Text(selected?.attentionLabel() ?: "Needs you", Modifier.weight(1f, fill = false),
                                 color = p.text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            TextButton(onClick = { humanInbox = true },
-                                contentPadding = PaddingValues(horizontal = 10.dp)) { Text("Inbox", fontSize = 12.sp) }
+                            OmniButton(onClick = { humanInbox = true },
+                                variant = OmniButtonVariant.Ghost) { Text("Inbox", fontSize = 12.sp) }
                         }
                         if (queued > 0) {
                             if (running || attentionNow) Box(Modifier.width(1.dp).height(16.dp).background(p.border))
-                            TextButton(onClick = { sheet = "queue" },
-                                contentPadding = PaddingValues(horizontal = 10.dp)) {
+                            OmniButton(onClick = { sheet = "queue" },
+                                variant = OmniButtonVariant.Ghost) {
                                 Text("$queued queued", fontSize = 12.sp)
                             }
                         }
@@ -3025,28 +3044,30 @@ fun OmniAiModesScreen(
                             OutlinedTextField(customSnoozeMinutes,
                                 { customSnoozeMinutes = it.filter(Char::isDigit).take(6) },
                                 Modifier.weight(1f), singleLine = true, label = { Text("Custom (minutes)") })
-                            TextButton(onClick = {
+                            OmniButton(onClick = {
                                 val minutes = customSnoozeMinutes.toLongOrNull()
                                 if (minutes == null || minutes !in 1..525_000)
                                     rowControlError = "Snooze must be 1–525000 minutes."
                                 else { performRowControl(target, "snooze",
                                     mapOf("until" to System.currentTimeMillis() + minutes * MINUTE_MS)); rowOptions = null }
-                            }) { Text("Snooze") }
+                            },
+                                variant = OmniButtonVariant.Ghost) { Text("Snooze") }
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Auto-settle", Modifier.weight(1f), color = p.text)
-                        Switch(checked = field("autoSettleEnabled") != "false", enabled = details != null,
+                        OmniSwitch(checked = field("autoSettleEnabled") != "false", enabled = details != null,
                             onCheckedChange = { performRowControl(target, "auto_settle", mapOf("value" to it)) })
                     }
                     Row(verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(renameText, { renameText = it.take(180) },
                             Modifier.weight(1f), singleLine = true, label = { Text("Thread title") })
-                        TextButton(onClick = {
+                        OmniButton(onClick = {
                             if (renameText.isBlank()) rowControlError = "Title can't be empty."
                             else performRowControl(target, "rename", mapOf("value" to renameText.trim()))
-                        }) { Text("Rename") }
+                        },
+                            variant = OmniButtonVariant.Ghost) { Text("Rename") }
                     }
                     if (details != null && field("regeneratingTitle") != "true")
                         SheetAction("Regenerate title", p) { performRowControl(target, "regenerate_title") }
@@ -3076,15 +3097,16 @@ fun OmniAiModesScreen(
                             Text(field("projectWorkspace").orEmpty(), color = p.muted, fontSize = 12.sp)
                             OutlinedTextField(projectTitle, { projectTitle = it.take(180) },
                                 Modifier.fillMaxWidth(), singleLine = true, label = { Text("Project title") })
-                            TextButton(onClick = {
+                            OmniButton(onClick = {
                                 performRowControl(target, "rename_project", mapOf("value" to projectTitle.trim()))
-                            }, enabled = projectTitle.isNotBlank() && !rowControlBusy) { Text("Save project title") }
+                            }, enabled = projectTitle.isNotBlank() && !rowControlBusy,
+                                variant = OmniButtonVariant.Ghost) { Text("Save project title") }
                         }
                     }
                     if (!currentSession.isRunning()) SheetAction("Archive thread", p) {
                         nativeConfirmation = target to "archive"
                     }
-                    SheetAction("Delete thread...", p, Color(0xFFE58B8B)) {
+                    SheetAction("Delete thread...", p, OmniColors.Bad) {
                         nativeConfirmation = target to "delete"
                     }
                     HorizontalDivider(color = p.border)
@@ -3145,11 +3167,11 @@ fun OmniAiModesScreen(
                                 Modifier.fillMaxWidth(), singleLine = true, label = { Text("Interval minutes") })
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Respect available slots", Modifier.weight(1f), color = p.text)
-                                Switch(nativeAutoSlots, { nativeAutoSlots = it })
+                                OmniSwitch(nativeAutoSlots, { nativeAutoSlots = it })
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Wake now", Modifier.weight(1f), color = p.text)
-                                Switch(nativeAutoNow, { nativeAutoNow = it; if (it) nativeAutoDelay = "" })
+                                OmniSwitch(nativeAutoNow, { nativeAutoNow = it; if (it) nativeAutoDelay = "" })
                             }
                             if (!nativeAutoNow) OutlinedTextField(nativeAutoDelay,
                                 { nativeAutoDelay = it.filter(Char::isDigit).take(6) },
@@ -3207,7 +3229,7 @@ fun OmniAiModesScreen(
                                 mapOf("value" to (caffyField("startup") != "true")))
                         }
                         SheetAction("Wake now", p) { performRowControl(target, "caffy_wake") }
-                        if (caffyMode != null) SheetAction("Stop Caffy", p, Color(0xFFE58B8B)) {
+                        if (caffyMode != null) SheetAction("Stop Caffy", p, OmniColors.Bad) {
                             performRowControl(target, "caffy_stop")
                         }
                     }
@@ -3335,7 +3357,7 @@ fun OmniAiModesScreen(
                             }
                         }
                         HorizontalDivider(color = p.border)
-                        SheetAction("Close T3 session permanently…", p, Color(0xFFE58B8B)) {
+                        SheetAction("Close T3 session permanently…", p, OmniColors.Bad) {
                             closeConfirmation = target
                         }
                     }
@@ -3469,7 +3491,7 @@ fun OmniAiModesScreen(
                         color = p.amber, fontSize = 12.sp)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Respect Keep T3 Busy slots", Modifier.weight(1f), color = p.text)
-                        Switch(checked = caffyRespectSlots, enabled = activeMode != null,
+                        OmniSwitch(checked = caffyRespectSlots, enabled = activeMode != null,
                             onCheckedChange = { desired ->
                                 caffyRespectSlots = desired
                                 performRowControl(target, "caffy_configure", mapOf("respectSlots" to desired))
@@ -3571,7 +3593,7 @@ fun OmniAiModesScreen(
                     SheetAction("Wake this agent now", p) {
                         performRowControl(target, "caffy_wake")
                     }
-                    if (activeMode != null) SheetAction("Stop Caffy", p, Color(0xFFE58B8B)) {
+                    if (activeMode != null) SheetAction("Stop Caffy", p, OmniColors.Bad) {
                         performRowControl(target, "caffy_stop")
                     }
                 }
@@ -3679,13 +3701,14 @@ fun OmniAiModesScreen(
                             Modifier.fillMaxWidth(), singleLine = true,
                             label = { Text("TaskBoard task ID (optional)") })
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { editKind = "" }) { Text("Cancel") }
-                            TextButton(onClick = {
+                            OmniButton(onClick = { editKind = "" }, variant = OmniButtonVariant.Ghost) { Text("Cancel") }
+                            OmniButton(onClick = {
                                 performRowControl(target, "binding_update",
                                     mapOf("role" to editRole, "seatId" to editSeat,
                                         "taskBoard" to editBoard, "taskId" to editTask))
                                 editKind = ""
-                            }, enabled = (editBoard.isBlank() == editTask.isBlank())) { Text("Save binding") }
+                            }, enabled = (editBoard.isBlank() == editTask.isBlank()),
+                                variant = OmniButtonVariant.Ghost) { Text("Save binding") }
                         }
                     }
                     if (editKind == "project" || editKind == "rename") {
@@ -3693,11 +3716,12 @@ fun OmniAiModesScreen(
                             Modifier.fillMaxWidth(), singleLine = true,
                             label = { Text(if (editKind == "project") "Project name" else "Session title") })
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { editKind = "" }) { Text("Cancel") }
-                            TextButton(onClick = {
+                            OmniButton(onClick = { editKind = "" }, variant = OmniButtonVariant.Ghost) { Text("Cancel") }
+                            OmniButton(onClick = {
                                 performRowControl(target, editKind, mapOf("value" to editText.trim()))
                                 editKind = ""
-                            }, enabled = editText.isNotBlank()) { Text("Save") }
+                            }, enabled = editText.isNotBlank(),
+                                variant = OmniButtonVariant.Ghost) { Text("Save") }
                         }
                     }
                 }
@@ -3721,7 +3745,7 @@ fun OmniAiModesScreen(
                 "share_guest" -> "Anyone with the guest link can access the shared conversation. The link will be copied to your clipboard."
                 else -> "Make the thread's existing folder into a named T3 project."
             }) },
-            confirmButton = { TextButton(enabled = !rowControlBusy, onClick = {
+            confirmButton = { OmniButton(enabled = !rowControlBusy, onClick = {
                 nativeConfirmation = null
                 if (command == "share_guest") {
                     rowControlBusy = true
@@ -3734,20 +3758,22 @@ fun OmniAiModesScreen(
                         finally { rowControlBusy = false }
                     }
                 } else performRowControl(target, command, mapOf("confirmed" to true))
-            }) { Text("Confirm") } },
-            dismissButton = { TextButton(onClick = { nativeConfirmation = null }) { Text("Cancel") } })
+            },
+                variant = OmniButtonVariant.Primary) { Text("Confirm") } },
+            dismissButton = { OmniButton(onClick = { nativeConfirmation = null }, variant = OmniButtonVariant.Ghost) { Text("Cancel") } })
     }
     closeConfirmation?.let { target ->
         AlertDialog(onDismissRequest = { closeConfirmation = null },
             title = { Text("Close T3 session?") },
             text = { Text("Permanently removes this local T3 browser session. This does not delete the ChatGPT conversation in the cloud. Any unfinished draft must be cleared first.") },
             confirmButton = {
-                TextButton(onClick = {
+                OmniButton(onClick = {
                     closeConfirmation = null
                     performRowControl(target, "close")
-                }) { Text("Close session") }
+                },
+                    variant = OmniButtonVariant.Primary) { Text("Close session") }
             },
-            dismissButton = { TextButton(onClick = { closeConfirmation = null }) { Text("Cancel") } })
+            dismissButton = { OmniButton(onClick = { closeConfirmation = null }, variant = OmniButtonVariant.Ghost) { Text("Cancel") } })
     }
     if (sheet != null) ModalBottomSheet(onDismissRequest = { sheet = null },
         containerColor = p.surface, contentColor = p.text,
@@ -3803,8 +3829,9 @@ fun OmniAiModesScreen(
                             Text(item.text, Modifier.weight(1f), color = p.text,
                                 maxLines = 3, overflow = TextOverflow.Ellipsis)
                             if (selected?.capabilities?.contains("EditQueue") == true)
-                                TextButton(onClick = { operation("QueueEdit", mapOf(
-                                    "edit" to mapOf("id" to item.id, "action" to "Cancel"))) }) {
+                                OmniButton(onClick = { operation("QueueEdit", mapOf(
+                                    "edit" to mapOf("id" to item.id, "action" to "Cancel"))) },
+                                    variant = OmniButtonVariant.Ghost) {
                                     Text("Cancel")
                                 }
                         }
@@ -3830,28 +3857,31 @@ fun OmniAiModesScreen(
                                 Row(Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
-                                    TextButton(onClick = {
+                                    OmniButton(onClick = {
                                         clipboard.setText(AnnotatedString(item.text))
                                         note = "Message copied"
-                                    }) { Text("Copy") }
+                                    },
+                                        variant = OmniButtonVariant.Ghost) { Text("Copy") }
                                     if (item.needsVerification && online &&
                                         item.state in listOf("Pending", "Blocked"))
-                                        TextButton(onClick = {
+                                        OmniButton(onClick = {
                                             scope.launch {
                                                 try { verify = client.previewAddressRecipient(item.id) }
                                                 catch (e: Exception) { note = "Verification failed: " + e.message }
                                             }
-                                        }) { Text("Verify recipient") }
+                                        },
+                                            variant = OmniButtonVariant.Ghost) { Text("Verify recipient") }
                                     if (item.state in listOf("Pending", "Blocked"))
-                                        TextButton(onClick = { receiptToRemove = item }) {
+                                        OmniButton(onClick = { receiptToRemove = item }, variant = OmniButtonVariant.Ghost) {
                                             Text("Cancel pending")
                                         }
-                                    if (item.failed && item.targetType == "session") TextButton(onClick = {
+                                    if (item.failed && item.targetType == "session") OmniButton(onClick = {
                                         try { client.retry(item.id) }
                                         catch (e: Exception) { note = "Couldn't resend: " + e.message }
-                                    }) { Text("Resend") }
+                                    },
+                                        variant = OmniButtonVariant.Ghost) { Text("Resend") }
                                     if (item.state in listOf("Delivered", "Failed", "Unknown"))
-                                        TextButton(onClick = { receiptToRemove = item }) {
+                                        OmniButton(onClick = { receiptToRemove = item }, variant = OmniButtonVariant.Ghost) {
                                             Text("Remove receipt")
                                         }
                                 }
@@ -3863,7 +3893,7 @@ fun OmniAiModesScreen(
                     SheetTitle("Offline history", "Locally searchable when enabled", p)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Save observed history", Modifier.weight(1f), color = p.text)
-                        Switch(checked = archiveOn, onCheckedChange = { client.setArchiveEnabled(it) })
+                        OmniSwitch(checked = archiveOn, onCheckedChange = { client.setArchiveEnabled(it) })
                     }
                     OutlinedTextField(archiveQuery, {
                         archiveQuery = it.take(100)
@@ -3903,38 +3933,41 @@ fun OmniAiModesScreen(
                 uncertain -> "Delivery might already have happened. Check the destination first. This only removes your local receipt; it never retracts or resends the message."
                 else -> "Remove this completed delivery receipt from your phone?"
             }) },
-            confirmButton = { TextButton(onClick = {
+            confirmButton = { OmniButton(onClick = {
                 receiptToRemove = null
                 try {
                     if (pendingCancel) client.cancelPending(candidate.id)
                     else client.dismissReceipt(candidate.id)
                     note = if (pendingCancel) "Pending message cancelled" else "Receipt removed"
                 } catch (e: Exception) { note = "Unable to remove message: " + e.message }
-            }) { Text(if (pendingCancel) "Cancel message" else "Remove receipt") } },
-            dismissButton = { TextButton(onClick = { receiptToRemove = null }) { Text("Keep") } })
+            },
+                variant = OmniButtonVariant.Danger) { Text(if (pendingCancel) "Cancel message" else "Remove receipt") } },
+            dismissButton = { OmniButton(onClick = { receiptToRemove = null }, variant = OmniButtonVariant.Ghost) { Text("Keep") } })
     }
     verify?.let { candidate ->
         AlertDialog(onDismissRequest = { verify = null }, title = { Text("Confirm recipient identity") },
             text = { Text("Message will only reach this verified recipient:\n\n" + candidate.summary) },
-            confirmButton = { TextButton(onClick = {
+            confirmButton = { OmniButton(onClick = {
                 verify = null
                 try { client.confirmAddressRecipient(candidate); note = "Recipient verified" }
                 catch (e: Exception) { note = "Verification failed: " + e.message }
-            }) { Text("Confirm") } },
-            dismissButton = { TextButton(onClick = { verify = null }) { Text("Cancel") } })
+            },
+                variant = OmniButtonVariant.Primary) { Text("Confirm") } },
+            dismissButton = { OmniButton(onClick = { verify = null }, variant = OmniButtonVariant.Ghost) { Text("Cancel") } })
     }
     if (rename && selected != null) AlertDialog(onDismissRequest = { rename = false },
         title = { Text("Rename session") },
         text = { OutlinedTextField(renameText, { renameText = it.take(256) },
             label = { Text("Session title") }, singleLine = true) },
-        confirmButton = { TextButton(onClick = {
+        confirmButton = { OmniButton(onClick = {
             rename = false; operation("Rename", mapOf("title" to renameText))
-        }, enabled = renameText.isNotBlank()) { Text("Save") } },
-        dismissButton = { TextButton(onClick = { rename = false }) { Text("Cancel") } })
+        }, enabled = renameText.isNotBlank(),
+            variant = OmniButtonVariant.Primary) { Text("Save") } },
+        dismissButton = { OmniButton(onClick = { rename = false }, variant = OmniButtonVariant.Ghost) { Text("Cancel") } })
     if (deleteConfirm && selected != null) AlertDialog(onDismissRequest = { deleteConfirm = false },
         title = { Text("Permanently delete session?") },
         text = { Text("This deletes the provider's local transcript and cannot be undone.") },
-        confirmButton = { TextButton(enabled = !actionBusy, onClick = {
+        confirmButton = { OmniButton(enabled = !actionBusy, onClick = {
             deleteConfirm = false
             actionBusy = true
             scope.launch {
@@ -3946,8 +3979,9 @@ fun OmniAiModesScreen(
                 } catch (e: Exception) { note = "Delete failed: " + e.message }
                 finally { actionBusy = false }
             }
-        }) { Text("Delete") } },
-        dismissButton = { TextButton(onClick = { deleteConfirm = false }) { Text("Cancel") } })
+        },
+            variant = OmniButtonVariant.Danger) { Text("Delete") } },
+        dismissButton = { OmniButton(onClick = { deleteConfirm = false }, variant = OmniButtonVariant.Ghost) { Text("Cancel") } })
     // New thread, T3-mobile style: prompt first, compact option chips under it, one Start button.
     // The sheet stays open until the provider confirms a session, so failures show here instead of vanishing.
     if (create && active != null) ModalBottomSheet(
@@ -4145,14 +4179,15 @@ fun OmniAiModesScreen(
                 }
                 if (nativeCatalogError != null) Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(nativeCatalogError!!, Modifier.weight(1f), color = p.amber, fontSize = 12.sp)
-                    TextButton(onClick = {
+                    OmniButton(onClick = {
                         scope.launch {
                             nativeCatalogLoading = true
                             try { nativeCatalog = client.nativeCatalog(); nativeCatalogError = null }
                             catch (e: Exception) { nativeCatalogError = e.message }
                             finally { nativeCatalogLoading = false }
                         }
-                    }) { Text("Retry") }
+                    },
+                        variant = OmniButtonVariant.Ghost) { Text("Retry") }
                 }
                 if (nativeCatalog != null && nativeCatalog?.nativeModelSelectionReady != true)
                     Text("T3 needs an update before it can create native threads from the phone.",
@@ -4178,8 +4213,7 @@ fun OmniAiModesScreen(
                 }
             }
             if (createError != null) Text(createError!!, color = p.amber, style = MaterialTheme.typography.bodySmall)
-            Button(onClick = { start() }, enabled = canCreate, modifier = Modifier.fillMaxWidth().height(48.dp),
-                shape = RoundedCornerShape(14.dp)) {
+            OmniButton(onClick = { start() }, enabled = canCreate, modifier = Modifier.fillMaxWidth().height(48.dp)) {
                 if (creationBusy) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = p.bg)
                     Spacer(Modifier.width(8.dp)); Text("Starting…")
@@ -4200,7 +4234,7 @@ fun OmniAiModesScreen(
             }
         },
         confirmButton = {
-            TextButton(enabled = !addProjectBusy && addProjectName.isNotBlank(),
+            OmniButton(enabled = !addProjectBusy && addProjectName.isNotBlank(),
                 onClick = {
                     addProjectBusy = true
                     scope.launch {
@@ -4216,10 +4250,12 @@ fun OmniAiModesScreen(
                                 ". Verify the project list before trying again."
                         } finally { addProjectBusy = false }
                     }
-                }) { Text("Create project") }
+                },
+                variant = OmniButtonVariant.Primary) { Text("Create project") }
         },
-        dismissButton = { TextButton(enabled = !addProjectBusy,
-            onClick = { addProjectOpen = false }) { Text("Cancel") } }
+        dismissButton = { OmniButton(enabled = !addProjectBusy,
+            onClick = { addProjectOpen = false },
+            variant = OmniButtonVariant.Ghost) { Text("Cancel") } }
     )
     if (showT3Usage) {
         T3QuotaPacingSheet(activeHubBaseUrl, mainViewModel.appConfig.value.apiKey) {
@@ -4230,15 +4266,16 @@ fun OmniAiModesScreen(
         AlertDialog(onDismissRequest = { switchProvider = null },
             title = { Text("Activate " + provider.name + "?") },
             text = { Text("The previous provider will be deactivated. Messages already queued for that provider stay tied to it and will wait until it becomes active again.") },
-            confirmButton = { TextButton(onClick = {
+            confirmButton = { OmniButton(onClick = {
                 switchProvider = null
                 scope.launch {
                     try { client.activate(provider); listMode = true
                         note = "Activated " + provider.name
                     } catch (e: Exception) { note = "Switch failed: " + e.message }
                 }
-            }) { Text("Switch") } },
-            dismissButton = { TextButton(onClick = { switchProvider = null }) { Text("Cancel") } })
+            },
+                variant = OmniButtonVariant.Primary) { Text("Switch") } },
+            dismissButton = { OmniButton(onClick = { switchProvider = null }, variant = OmniButtonVariant.Ghost) { Text("Cancel") } })
     }
     }
 }

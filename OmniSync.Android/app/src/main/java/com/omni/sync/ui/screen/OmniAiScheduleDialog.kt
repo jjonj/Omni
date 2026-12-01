@@ -20,6 +20,8 @@ import java.text.DateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import omni.ui.OmniButton
+import omni.ui.OmniButtonVariant
 
 /** T3 desktop remains the durable scheduler; Android only submits one explicit request. */
 internal data class OmniScheduledTask(
@@ -128,7 +130,7 @@ internal fun OmniAiScheduleDialog(
                                 label = { Text(if (minutes < 60) "30m" else "${minutes / 60}h") })
                         }
                     }
-                    OutlinedButton(onClick = { pickDate() }, enabled = !busy,
+                    OmniButton(onClick = { pickDate() }, enabled = !busy,
                         modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Default.CalendarMonth, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
@@ -168,13 +170,14 @@ internal fun OmniAiScheduleDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onSubmit(title.trim(), prompt.trim(),
-                if (onIdle) null else beginAt, onIdle) }, enabled = valid && !busy) {
+            OmniButton(onClick = { onSubmit(title.trim(), prompt.trim(),
+                if (onIdle) null else beginAt, onIdle) }, enabled = valid && !busy,
+                variant = OmniButtonVariant.Primary) {
                 Text(if (busy) "Saving…" else "Schedule")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") }
+            OmniButton(onClick = onDismiss, enabled = !busy, variant = OmniButtonVariant.Ghost) { Text("Cancel") }
         }
     )
 }

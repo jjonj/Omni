@@ -18,30 +18,31 @@ import androidx.compose.ui.unit.dp
 import com.omni.sync.data.taskboard.TaskBoardTask
 import com.omni.sync.data.taskboard.TaskBoardSnapshot
 import androidx.compose.ui.graphics.lerp
+import omni.ui.OmniColors
+import omni.ui.OmniColorScheme
 
-/** The Android TaskBoard intentionally shares the desktop's blue-slate palette
- * rather than inheriting Android's dynamic wallpaper / purple Material palette.
- * Scoped to TaskBoard so the other OmniSync screens keep their existing theme.
+/** TaskBoard colour roles, mapped onto OmniUI tokens (omni.ui.OmniColors).
+ * Status hues use the OmniUI semantic colours; "orange" is the ember accent text.
  */
 internal object TaskBoardColors {
-    val background = Color(0xFF111923)
-    val surface = Color(0xFF1B2632)
-    val card = Color(0xFF263442)
-    val raised = Color(0xFF304154)
-    val border = Color(0xFF3C5165)
-    val muted = Color(0xFF9FB0C1)
-    val text = Color(0xFFE9EFF5)
-    val blue = Color(0xFFA2D1F4)
-    val blueDark = Color(0xFF314D68)
-    val green = Color(0xFF9ADBB8)
-    val greenDark = Color(0xFF28483A)
-    val amber = Color(0xFFF2C77C)
-    val orange = Color(0xFFF2A84E)
-    val teal = Color(0xFF65D1C4)
-    val amberDark = Color(0xFF493927)
-    val purple = Color(0xFFCCB9F4)
-    val purpleDark = Color(0xFF423952)
-    val red = Color(0xFFFFAEA9)
+    val background = OmniColors.Bg
+    val surface = OmniColors.Surface
+    val card = OmniColors.Surface2
+    val raised = OmniColors.Surface3
+    val border = OmniColors.BorderStrong
+    val muted = OmniColors.Muted
+    val text = OmniColors.Text
+    val blue = OmniColors.Info
+    val blueDark = lerp(OmniColors.Surface2, OmniColors.Info, .25f)
+    val green = OmniColors.Ok
+    val greenDark = lerp(OmniColors.Surface2, OmniColors.Ok, .25f)
+    val amber = OmniColors.Warn
+    val orange = OmniColors.AccentText
+    val teal = OmniColors.Categories[5]
+    val amberDark = lerp(OmniColors.Surface2, OmniColors.Warn, .25f)
+    val purple = OmniColors.Categories[4]
+    val purpleDark = lerp(OmniColors.Surface2, OmniColors.Categories[4], .25f)
+    val red = OmniColors.Bad
 }
 
 /** Semantic accents match desktop. Column tint is subordinate to urgent status. */
@@ -58,17 +59,17 @@ internal fun taskBoardCardVisual(task: TaskBoardTask, board: TaskBoardSnapshot,
         done ->
             TaskBoardCardVisual(TaskBoardColors.muted, TaskBoardColors.surface, "Done")
         task.column == "blocked" || "blocked" in task.attention ->
-            TaskBoardCardVisual(TaskBoardColors.red, Color(0xFF38252B), "Blocked")
+            TaskBoardCardVisual(TaskBoardColors.red, lerp(TaskBoardColors.card, TaskBoardColors.red, .12f), "Blocked")
         task.kind == "for_user" || "needs-user" in task.attention ->
-            TaskBoardCardVisual(TaskBoardColors.orange, Color(0xFF3E2B21), "For user")
+            TaskBoardCardVisual(TaskBoardColors.orange, lerp(TaskBoardColors.card, TaskBoardColors.orange, .12f), "For user")
         "priority" in task.attention ->
-            TaskBoardCardVisual(TaskBoardColors.amber, Color(0xFF373122), "Priority")
+            TaskBoardCardVisual(TaskBoardColors.amber, lerp(TaskBoardColors.card, TaskBoardColors.amber, .12f), "Priority")
         waiting ->
             TaskBoardCardVisual(TaskBoardColors.amber, TaskBoardColors.card, "Waiting")
         task.claimedBy != null ->
-            TaskBoardCardVisual(TaskBoardColors.green, Color(0xFF253B34), "Claimed")
+            TaskBoardCardVisual(TaskBoardColors.green, lerp(TaskBoardColors.card, TaskBoardColors.green, .12f), "Claimed")
         queueMode == "queue" ->
-            TaskBoardCardVisual(TaskBoardColors.teal, Color(0xFF203A3B), "Queued")
+            TaskBoardCardVisual(TaskBoardColors.teal, lerp(TaskBoardColors.card, TaskBoardColors.teal, .12f), "Queued")
         else -> {
             val tint = column?.color?.let { raw ->
                 runCatching { Color(android.graphics.Color.parseColor(raw)) }.getOrNull()
@@ -79,31 +80,8 @@ internal fun taskBoardCardVisual(task: TaskBoardTask, board: TaskBoardSnapshot,
     }
 }
 
-private val taskBoardColorScheme = darkColorScheme(
-    primary = TaskBoardColors.blue,
-    onPrimary = Color(0xFF122333),
-    primaryContainer = TaskBoardColors.blueDark,
-    onPrimaryContainer = TaskBoardColors.text,
-    secondary = TaskBoardColors.green,
-    onSecondary = TaskBoardColors.background,
-    secondaryContainer = TaskBoardColors.greenDark,
-    onSecondaryContainer = TaskBoardColors.text,
-    tertiary = TaskBoardColors.amber,
-    onTertiary = TaskBoardColors.background,
-    tertiaryContainer = TaskBoardColors.amberDark,
-    onTertiaryContainer = TaskBoardColors.text,
-    background = TaskBoardColors.background,
-    onBackground = TaskBoardColors.text,
-    surface = TaskBoardColors.surface,
-    onSurface = TaskBoardColors.text,
-    surfaceVariant = TaskBoardColors.card,
-    onSurfaceVariant = TaskBoardColors.muted,
-    outline = TaskBoardColors.border,
-    outlineVariant = Color(0xFF2D3A47),
-    error = TaskBoardColors.red,
-    errorContainer = Color(0xFF522F32),
-    onErrorContainer = Color(0xFFF6D9D8)
-)
+// TaskBoard uses the shared OmniUI scheme (was a desktop blue-slate palette).
+private val taskBoardColorScheme = OmniColorScheme
 
 @Composable
 internal fun TaskBoardTheme(content: @Composable () -> Unit) {
