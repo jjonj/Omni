@@ -1,5 +1,7 @@
 package com.omni.sync.ui.screen
 
+import omni.ui.OmniIconButton
+
 import com.omni.sync.ui.components.OmniFormField
 import com.omni.sync.ui.components.OmniPanel
 
@@ -726,7 +728,7 @@ fun TaskBoardReviewScreen(onClose: () -> Unit, phoneWriter: TaskBoardPhoneClient
                         label = { Text("Pin ${i + 1}" +
                             (if (artifacts.size > 1 && pinArtifactIdx >= 0) " · #${pinArtifactIdx + 1}" else "") +
                             (pin.timestamp?.let { " · %.1fs".format(it) } ?: ""), maxLines = 1) })
-                    OmniButton(onClick = { pins.removeAt(i) }, enabled = canAnswer, modifier = Modifier.size(48.dp),
+                    OmniIconButton(onClick = { pins.removeAt(i) }, enabled = canAnswer, modifier = Modifier.size(48.dp),
                         variant = OmniButtonVariant.Ghost) { Text("×", style = MaterialTheme.typography.titleMedium) }
                 }
             }

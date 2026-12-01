@@ -2409,7 +2409,7 @@ private fun TaskCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (selecting) Checkbox(checked = selected, onCheckedChange = { onSelect(task) },
                         modifier = Modifier.size(32.dp))
-                    if (task.kind == "epic") OmniButton(
+                    if (task.kind == "epic") OmniIconButton(
                         onClick = { onToggleEpic(task) },
                         modifier = Modifier.size(28.dp),
                         variant = OmniButtonVariant.Ghost
@@ -2453,13 +2453,14 @@ private fun TaskCard(
                     if (canToggleQueue) OmniButton(
                         onClick = { onQueueToggle(task) },
                         modifier = Modifier.height(30.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp),
                         variant = OmniButtonVariant.Ghost
                     ) {
                         Text(if (queueMode == "queue") "Unqueue" else "Queue",
                             color = if (queueMode == "queue") TaskBoardColors.teal else TaskBoardColors.blue,
                             style = MaterialTheme.typography.labelSmall)
                     }
-                    if (hasDetails) OmniButton(onClick = { detailsExpanded = !detailsExpanded }, modifier = Modifier.size(30.dp),
+                    if (hasDetails) OmniIconButton(onClick = { detailsExpanded = !detailsExpanded }, modifier = Modifier.size(30.dp),
                         variant = OmniButtonVariant.Ghost) {
                         Text(if (detailsExpanded) "⌃" else "⌄", color = TaskBoardColors.muted)
                     }

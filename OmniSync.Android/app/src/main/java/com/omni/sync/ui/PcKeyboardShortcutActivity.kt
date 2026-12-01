@@ -3,6 +3,9 @@ package com.omni.sync.ui
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import androidx.compose.ui.graphics.toArgb
+import omni.ui.OmniColors
 import android.os.Bundle
 import android.view.Gravity
 import android.view.KeyEvent
@@ -51,13 +54,17 @@ class PcKeyboardShortcutActivity : ComponentActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(8), dp(10), dp(8))
-            setBackgroundColor(Color.rgb(30, 33, 40))
+            background = GradientDrawable().apply {
+                setColor(OmniColors.Surface.toArgb())
+                setStroke(dp(1), OmniColors.Border.toArgb())
+            }
         }
         val editor = EditText(this).apply {
             hint = "Type on PC…"
-            setHintTextColor(Color.LTGRAY)
-            setTextColor(Color.WHITE)
+            setHintTextColor(OmniColors.Muted.toArgb())
+            setTextColor(OmniColors.Text.toArgb())
             setSingleLine(true)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(OmniColors.Accent.toArgb())
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = EditorInfo.IME_ACTION_SEND
@@ -97,7 +104,7 @@ class PcKeyboardShortcutActivity : ComponentActivity() {
         val close = TextView(this).apply {
             text = "✕"
             textSize = 24f
-            setTextColor(Color.WHITE)
+            setTextColor(OmniColors.Text.toArgb())
             gravity = Gravity.CENTER
             contentDescription = "Close PC keyboard"
             setOnClickListener { finish() }
