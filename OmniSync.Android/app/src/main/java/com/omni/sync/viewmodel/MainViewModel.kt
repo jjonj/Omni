@@ -2,6 +2,9 @@ package com.omni.sync.viewmodel
 
 import android.app.Application
 import android.content.Context
+import android.content.SharedPreferences
+import com.google.gson.Gson
+import com.omni.sync.utils.AlarmStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -135,6 +138,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _activeBaseUrl = MutableStateFlow("")
     val activeBaseUrl: StateFlow<String> = _activeBaseUrl
 
+    private val alarmPrefs = application.getSharedPreferences("alarm_prefs", Context.MODE_PRIVATE)
+    private val alarmGson = Gson()
+    private val _hasActiveWakeAlarm = MutableStateFlow(readActiveWakeAlarm())
+    val hasActiveWakeAlarm: StateFlow<Boolean> = _hasActiveWakeAlarm
+
+    private fun readActiveWakeAlarm(): Boolean =
+        AlarmStore.load(alarmPrefs, alarmGson).any { it.enabled && it.isWakeAlarm }
+
+    private val wakeAlarmListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == AlarmStore.ALARMS_KEY || key == null) {
+            _hasActiveWakeAlarm.value = readActiveWakeAlarm()
+        }
+    }
+
+    override fun onCleared() {
+        alarmPrefs.unregisterOnSharedPreferenceChangeListener(wakeAlarmListener)
+        super.onCleared()
+    }
+
     val sleepTracker = SleepTracker(application)
     private val _sleepDuration = MutableStateFlow(sleepTracker.getFormattedSleepDuration())
     val sleepDuration: StateFlow<String> = _sleepDuration
@@ -143,6 +165,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val isSleeping: StateFlow<Boolean> = _isSleeping
 
     init {
+        alarmPrefs.registerOnSharedPreferenceChangeListener(wakeAlarmListener)
+        _hasActiveWakeAlarm.value = readActiveWakeAlarm()
         viewModelScope.launch {
             while (true) {
                 _sleepDuration.value = sleepTracker.getFormattedSleepDuration()

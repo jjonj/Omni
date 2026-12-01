@@ -21,6 +21,8 @@ import com.omni.sync.data.model.NotificationAction
 import android.content.BroadcastReceiver
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.drop
 import androidx.lifecycle.viewModelScope
 
 class ForegroundService : Service() {
@@ -58,6 +60,7 @@ class ForegroundService : Service() {
     }
 
     private var refreshJob: kotlinx.coroutines.Job? = null
+    private var wakeAlarmRefreshJob: kotlinx.coroutines.Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -74,6 +77,9 @@ class ForegroundService : Service() {
         Log.i("AndroidDeploy", "Foreground service ensuring SignalR deployment channel is connected.")
         app.signalRClient.startConnection()
         startNotificationRefresh()
+        wakeAlarmRefreshJob = app.mainViewModel.viewModelScope.launch {
+            app.mainViewModel.hasActiveWakeAlarm.drop(1).collect { updateNotification() }
+        }
     }
 
     private fun startNotificationRefresh() {
@@ -97,6 +103,7 @@ class ForegroundService : Service() {
         super.onDestroy()
         unregisterReceiver(batteryReceiver)
         refreshJob?.cancel()
+        wakeAlarmRefreshJob?.cancel()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -243,7 +250,7 @@ class ForegroundService : Service() {
     private fun createNotification(): Notification {
         val app = application as OmniSyncApplication
         val mainViewModel = app.mainViewModel
-        val isSleeping = mainViewModel.isSleeping.value
+        val isSleeping = mainViewModel.hasActiveWakeAlarm.value && mainViewModel.isSleeping.value
         val sleepDuration = mainViewModel.sleepDuration.value
 
         if (!isSleeping) {

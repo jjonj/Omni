@@ -64,6 +64,7 @@ fun DashboardScreen(modifier: Modifier = Modifier, signalRClient: SignalRClient,
     val updateHubUrl = activeBaseUrl.ifBlank { appConfig.hubUrl }
     val connectionStateString by signalRClient.connectionState.collectAsState()
     val isConnected by mainViewModel.isConnected.collectAsState()
+    val hasActiveWakeAlarm by mainViewModel.hasActiveWakeAlarm.collectAsState()
     val sleepDuration by mainViewModel.sleepDuration.collectAsState()
     val isSleeping by mainViewModel.isSleeping.collectAsState()
     val logs by mainViewModel.dashboardLogs.collectAsState()
@@ -140,14 +141,16 @@ fun DashboardScreen(modifier: Modifier = Modifier, signalRClient: SignalRClient,
                     gap()
                     item(key = "calendar") { CalendarDashboardCard(mainViewModel, isConnected) }
 
-                    gap()
-                    item(key = "sleep") {
-                        SleepTrackingCard(
-                            isSleeping = isSleeping,
-                            duration = sleepDuration,
-                            onStartSleep = { mainViewModel.startSleep() },
-                            onWokeUp = { mainViewModel.resetSleep() }
-                        )
+                    if (hasActiveWakeAlarm) {
+                        gap()
+                        item(key = "sleep") {
+                            SleepTrackingCard(
+                                isSleeping = isSleeping,
+                                duration = sleepDuration,
+                                onStartSleep = { mainViewModel.startSleep() },
+                                onWokeUp = { mainViewModel.resetSleep() }
+                            )
+                        }
                     }
 
                     gap()

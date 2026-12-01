@@ -557,7 +557,7 @@ class AlarmService : Service(), android.content.SharedPreferences.OnSharedPrefer
     private fun createNotification(): Notification {
         val app = application as OmniSyncApplication
         val mainViewModel = app.mainViewModel
-        val isSleeping = mainViewModel.isSleeping.value
+        val isSleeping = mainViewModel.hasActiveWakeAlarm.value && mainViewModel.isSleeping.value
         val sleepDuration = mainViewModel.sleepDuration.value
 
         val dismissIntent = Intent(this, AlarmService::class.java).apply { 
