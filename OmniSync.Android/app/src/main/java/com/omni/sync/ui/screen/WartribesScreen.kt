@@ -91,6 +91,17 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - Offline the pages open read-only from that cache. Writes are never queued:
  *   they fail with an explicit "offline" error instead (no merge conflicts).
  */
+/** Keep web form input inline in landscape rather than opening an extract editor. */
+internal class WartribesWebView(context: Context) : WebView(context) {
+    override fun onCreateInputConnection(outAttrs: android.view.inputmethod.EditorInfo): android.view.inputmethod.InputConnection? {
+        val connection = super.onCreateInputConnection(outAttrs)
+        outAttrs.imeOptions = outAttrs.imeOptions or
+            android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI or
+            android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN
+        return connection
+    }
+}
+
 private enum class WartribesTab(val title: String, val toolId: String) {
     DASHBOARD("Dashboard", "wartribes-development-dashboard"),
     ASSETS("Asset Review", "wartribes-asset-review"),
@@ -192,7 +203,7 @@ fun WartribesScreen(parentPadding: PaddingValues = PaddingValues(), onExit: () -
         val container = FrameLayout(viewContext)
         val tab = host.tab
         try {
-            val web = WebView(viewContext)
+            val web = WartribesWebView(viewContext)
             host.webView = web
             container.addView(web, FrameLayout.LayoutParams(-1, -1))
             web.apply {

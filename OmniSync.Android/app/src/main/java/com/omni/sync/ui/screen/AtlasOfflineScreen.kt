@@ -201,7 +201,7 @@ private fun AtlasLocalWebView(
                 .addPathHandler(ATLAS_LOCAL_PATH,
                     WebViewAssetLoader.InternalStoragePathHandler(context, snapshot.directory))
                 .build()
-            WebView(context).apply {
+            WartribesWebView(context).apply {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.allowFileAccess = false

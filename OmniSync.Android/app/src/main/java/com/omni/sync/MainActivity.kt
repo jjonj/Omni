@@ -398,7 +398,7 @@ class MainActivity : ComponentActivity() {
                         }
                         
                         Box(modifier = Modifier.fillMaxSize()) {
-                            if (isLandscape && currentScreen != AppScreen.IMAGE_VIEWER && currentScreen != AppScreen.VIDEOPLAYER && currentScreen != AppScreen.PDF_VIEWER && currentScreen != AppScreen.EPUB_VIEWER) {
+                            if (isLandscape && currentScreen != AppScreen.IMAGE_VIEWER && currentScreen != AppScreen.VIDEOPLAYER && currentScreen != AppScreen.PDF_VIEWER && currentScreen != AppScreen.EPUB_VIEWER && currentScreen != AppScreen.WARTRIBES) {
                                 CustomKeyboard(
                                     signalRClient = signalRClient,
                                     appConfig = mainViewModel.appConfig.value,
