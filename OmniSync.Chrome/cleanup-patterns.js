@@ -18,7 +18,7 @@ function render(patterns) {
     label.textContent = pattern;
     const remove = document.createElement('button');
     remove.type = 'button';
-    remove.className = 'remove';
+    remove.className = 'o-btn o-btn-ghost o-btn-sm remove';
     remove.textContent = 'Remove';
     remove.setAttribute('aria-label', `Remove pattern ${pattern}`);
     remove.addEventListener('click', async () => {

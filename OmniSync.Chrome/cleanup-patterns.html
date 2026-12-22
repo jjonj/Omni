@@ -1,29 +1,26 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Edit cleanup patterns · Omni</title>
+<link rel="stylesheet" href="omni.css">
 <style>
+/* OmniUI: omni.css (synced, see omni-ui.json) loads first; buttons/inputs use o-* classes */
 :root{color-scheme:dark}*{box-sizing:border-box}
-body{background:#161d27;color:#e5edf7;font:14px system-ui;margin:0;padding:20px}
-h1{font-size:20px;margin:0 0 10px}p{color:#aebbc9;line-height:1.5}
+body{background:var(--o-bg);color:var(--o-text);font:14px var(--o-font-sans);margin:0;padding:20px}
+h1{font-size:20px;margin:0 0 10px}p{color:var(--o-muted);line-height:1.5}
 form{display:flex;gap:8px;margin:17px 0}
-input,button{font:inherit;border-radius:6px}
-input{flex:1;min-width:0;padding:10px;background:#263344;color:#fff;border:1px solid #58708b}
-button{padding:9px 13px;background:#295a89;color:#fff;border:0;cursor:pointer}
-button:focus-visible,input:focus-visible{outline:2px solid #9ed6ff}
-button:disabled{opacity:.5}
+input{flex:1;min-width:0}
 ul{list-style:none;padding:0;max-height:310px;overflow-y:auto}
-li{display:flex;align-items:center;gap:12px;background:#263344;margin:7px 0;border-radius:6px;padding:5px 6px 5px 12px}
+li{display:flex;align-items:center;gap:12px;background:var(--o-surface);border:1px solid var(--o-border);margin:7px 0;border-radius:var(--o-radius-md);padding:5px 6px 5px 12px}
 .pattern{flex:1;overflow-wrap:anywhere}
-.remove{background:#824343;flex-shrink:0}
-#status{min-height:20px}#status.error{color:#ffaaaa}
-small{color:#aebbc9}
+#status{min-height:20px}#status.error{color:var(--o-bad)}
+small{color:var(--o-faint)}
 </style></head>
 <body>
 <h1>Edit cleanup patterns</h1>
 <p>Tabs matching any URL pattern or title pattern are archived when you run <strong>Clean Tabs</strong>. Tabs open for over three days are also archived, whether they match a pattern or not.</p>
 <form id="add-form">
-<input id="pattern" type="text" required autocomplete="off" placeholder="https://example.com/*" aria-label="New cleanup pattern">
-<button id="add" type="submit">Add</button>
+<input id="pattern" class="o-input" type="text" required autocomplete="off" placeholder="https://example.com/*" aria-label="New cleanup pattern">
+<button id="add" class="o-btn o-btn-primary" type="submit">Add</button>
 </form>
 <small>Use <code>*</code> as a URL wildcard, or <code>title:words</code> to match a tab title.</small>
 <p id="status" role="status"></p>

@@ -18,8 +18,9 @@ const shapes:{tool:Tool;label:string;icon:string}[]=[
  {tool:'text',label:'Text',icon:'T'},{tool:'pen',label:'Draw',icon:'✎'}];
 const filePicker=()=>document.getElementById('omd-import') as HTMLInputElement;
 const isMobile=()=>window.matchMedia('(max-width:760px)').matches;
-function Button({children,onClick,title,disabled,active=false,className=''}:{children:React.ReactNode;onClick:()=>void;title?:string;disabled?:boolean;active?:boolean;className?:string}){
- return <button type="button" className={`button ${active?'active':''} ${className}`} onClick={onClick} disabled={disabled} title={title}>{children}</button>;
+// Toolbar buttons are flat (.button). machined = OmniUI chamfered button (o-btn) for standalone actions like Sync now.
+function Button({children,onClick,title,disabled,active=false,machined=false,className=''}:{children:React.ReactNode;onClick:()=>void;title?:string;disabled?:boolean;active?:boolean;machined?:boolean;className?:string}){
+ return <button type="button" className={`${machined?'o-btn o-btn-sm':'button'} ${active?'active':''} ${className}`} onClick={onClick} disabled={disabled} title={title}>{children}</button>;
 }
 function Numeric({value,change,min=-1e6,max=1e6}:{value:number;change:(v:number)=>void;min?:number;max?:number}){
  const [draft,setDraft]=useState(String(Math.round(value*100)/100));useEffect(()=>setDraft(String(Math.round(value*100)/100)),[value]);
@@ -348,7 +349,7 @@ function App(){
   <span className="sync-description">{documentState(doc)} · {pendingCount} unsynced{conflictCount?' · '+conflictCount+' conflict(s)':''} · editable on device</span>
   {linkError&&<div className="link-error" role="alert"><strong>Link not opened:</strong> {linkError.reason} <Button disabled={!isDiagramId(linkError.id)} onClick={()=>void openFromHub(linkError.id)}>Retry link</Button></div>}
   {conflicts[doc.id]&&<div className="conflict-controls"><span className="conflict-details">PC r{conflicts[doc.id].remote.revision} · phone r{doc.revision}</span><Button className="conflict-action" onClick={()=>download(new Blob([JSON.stringify(conflicts[doc.id].remote,null,2)],{type:'application/json'}),filename(doc.title+' · Hub revision','.omd.json'))}>Export PC copy</Button><Button className="conflict-action" onClick={keepBoth}>Conflict · Keep both</Button></div>}
-  <Button className="sync-action" title="Sync revision-checked local documents to PC (offline copies are always retained)" disabled={syncBusy||!ready} onClick={syncPending}>{syncBusy?'Syncing…':'Sync now'}</Button>
+  <Button machined className="sync-action" title="Sync revision-checked local documents to PC (offline copies are always retained)" disabled={syncBusy||!ready} onClick={syncPending}>{syncBusy?'Syncing…':'Sync now'}</Button>
  </div>
  <div className="workspace">
  <aside className="leftpane">{toolsPanel}<div className="tool-bottom"><Button onClick={()=>{setPanel('layers');setMobileSheet(true);}} title="Layers">▤</Button><Button onClick={()=>{setPanel('outline');setMobileSheet(true);}} title="Outline">☷</Button></div></aside>

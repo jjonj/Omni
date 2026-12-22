@@ -78,7 +78,7 @@ async function refreshArchive() {
     });
     const remove = document.createElement('button');
     remove.type = 'button';
-    remove.className = 'archive-remove';
+    remove.className = 'o-btn o-btn-ghost o-btn-sm o-btn-icon archive-remove';
     remove.title = 'Remove from archive';
     remove.setAttribute('aria-label', `Remove ${item.title || item.url} from archive`);
     remove.textContent = '×';
