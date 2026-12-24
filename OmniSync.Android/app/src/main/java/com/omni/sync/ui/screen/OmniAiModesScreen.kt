@@ -319,6 +319,13 @@ private fun AgentSessionUi.dotColor(p: AiPalette, readyAttention: Boolean = fals
         if (detail != null) Text(detail, color = p.muted, style = MaterialTheme.typography.bodySmall)
     }
 }
+/** Models inside a DropdownMenu, drawn only as they scroll into view: T3 can list hundreds, and
+ * composing them all froze the app. The menu measures its content up front, so the size is fixed. */
+@Composable private fun LazyMenuModels(models: List<NativeModelUi>, row: @Composable (NativeModelUi) -> Unit) {
+    LazyColumn(Modifier.size(280.dp, (models.size * 48).coerceAtMost(420).dp)) {
+        items(models, key = { it.key }) { row(it) }
+    }
+}
 /** Small rounded option chip with a trailing caret; opens a dropdown anchored by its parent Box. */
 @Composable private fun PickerChip(icon: ImageVector, label: String, p: AiPalette,
     enabled: Boolean = true, onClick: () -> Unit) {
@@ -1139,6 +1146,10 @@ fun OmniAiModesScreen(
                 if (catalog.models.none { it.key == prepfileModelKey }) {
                     prepfileModelKey = catalog.models.firstOrNull()?.key.orEmpty()
                 }
+                // The refreshed model may no longer offer the picked effort.
+                val efforts = catalog.models.firstOrNull { it.key == prepfileModelKey }?.efforts.orEmpty()
+                if (efforts.none { it.first == prepfileEffort })
+                    prepfileEffort = efforts.firstOrNull()?.first.orEmpty()
             }.onFailure { prepfileError = "Model catalog unavailable: ${it.message}" }
             refreshAttentionRequests()
         }
@@ -1577,7 +1588,7 @@ fun OmniAiModesScreen(
                             Text("Implementation model: " + (selectedModel?.label ?: "Choose model"))
                         }
                         DropdownMenu(expanded = modelDropdown, onDismissRequest = { modelDropdown = false }) {
-                            models.forEach { model ->
+                            LazyMenuModels(models) { model ->
                                 DropdownMenuItem(text = { Text(model.label + " · " + model.provider) },
                                     onClick = { prepfileModelKey = model.key
                                         prepfileEffort = model.efforts.firstOrNull()?.first.orEmpty()
@@ -4139,7 +4150,7 @@ fun OmniAiModesScreen(
                             enabled = nativeCatalog?.models?.isNotEmpty() == true) { modelMenu = true }
                         DropdownMenu(expanded = modelMenu, onDismissRequest = { modelMenu = false }) {
                             // Favorites first (T3 desktop's shared list); the star toggles it on the desktop too.
-                            nativeCatalog?.models?.forEach { model ->
+                            LazyMenuModels(nativeCatalog?.models.orEmpty()) { model ->
                                 DropdownMenuItem(text = { Text(model.provider + " · " + model.label) },
                                     trailingIcon = {
                                         OmniIconButton(onClick = {
@@ -4185,7 +4196,7 @@ fun OmniAiModesScreen(
                     OmniButton(onClick = {
                         scope.launch {
                             nativeCatalogLoading = true
-                            try { nativeCatalog = client.nativeCatalog(); nativeCatalogError = null }
+                            try { applyCatalog(client.nativeCatalog()); nativeCatalogError = null }
                             catch (e: Exception) { nativeCatalogError = e.message }
                             finally { nativeCatalogLoading = false }
                         }
@@ -4244,7 +4255,7 @@ fun OmniAiModesScreen(
                         try {
                             val project = client.createNativeProject(addProjectName)
                             // Refresh the authoritative project list, including its new ID.
-                            nativeCatalog = client.nativeCatalog()
+                            applyCatalog(client.nativeCatalog())
                             nativeProjectId = project.id
                             addProjectOpen = false
                             note = "T3 project created"

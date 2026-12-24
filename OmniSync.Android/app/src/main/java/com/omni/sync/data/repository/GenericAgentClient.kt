@@ -12,6 +12,7 @@ import com.google.gson.Gson
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -536,12 +537,18 @@ class GenericAgentClient(
             runCatching { parseNativeCatalog(JsonParser.parseString(raw).asJsonObject) }.getOrNull()
         }
 
-    /** Live source-owned T3 project/model/effort options, never Android guesswork. */
-    suspend fun nativeCatalog(): NativeCatalogUi {
+    /**
+     * Live source-owned T3 project/model/effort options, never Android guesswork.
+     * Runs in the client's scope: closing the sheet mid-fetch must not discard the reply, or the
+     * cached list would never move on. A reply without models is an error and keeps the last list.
+     */
+    suspend fun nativeCatalog(): NativeCatalogUi = scope.async {
         val response = signalR.agentCall("t3.catalog").asJsonObject
+        val catalog = parseNativeCatalog(response)
+        check(catalog.models.isNotEmpty()) { "T3 reported no available models" }
         providerPrefs.edit().putString("nativeCatalog", response.toString()).apply()
-        return parseNativeCatalog(response)
-    }
+        catalog
+    }.await()
 
     /** Star/unstar a model in T3's shared favorites (same list the desktop picker uses). */
     suspend fun setModelFavorite(model: NativeModelUi, favorite: Boolean) {
