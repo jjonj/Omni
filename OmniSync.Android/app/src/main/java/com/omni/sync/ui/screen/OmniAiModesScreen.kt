@@ -36,6 +36,9 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,6 +79,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
 import omni.ui.OmniButton
+import omni.ui.OmniCard
 import omni.ui.OmniButtonVariant
 import omni.ui.OmniColors
 import androidx.compose.ui.graphics.lerp
@@ -376,6 +380,8 @@ fun OmniAiModesScreen(
     val selectedKey by client.selected.collectAsState()
     val history by client.history.collectAsState()
     val older by client.olderHistoryCursor.collectAsState()
+    /** Answers sent from question cards, by request ID; kept here so scrolling can't interrupt one. */
+    val answerSends = remember { mutableStateMapOf<String, AnswerSend>() }
     val historyNotice by client.historyNotice.collectAsState()
     val archiveOn by client.archiveEnabled.collectAsState()
     val archiveResults by client.archiveSearch.collectAsState()
@@ -803,9 +809,36 @@ fun OmniAiModesScreen(
         rowControlBusy = true
         scope.launch {
             try {
+                val nativeTarget = target.kind == "t3/thread"
                 val receipt = client.sessionAction(target, "Control",
-                    mapOf("command" to command, "options" to options))
+                    mapOf("command" to command, "options" to options), refreshAfter = !nativeTarget)
                 note = "${command.replace('_', ' ')}: $receipt"
+                if (nativeTarget && receipt == "Delivered") {
+                    note = nativeControlNote(command)
+                    rowControlError = null
+                    // Show the result now; the PC's thread list needs a moment to catch up.
+                    client.applyNativeControl(target.key, command, options)
+                    if (command in listOf("settle", "snooze", "archive", "delete")) {
+                        if (rowOptions?.key == target.key) rowOptions = null
+                        if (selectedKey == target.key) {
+                            listMode = true
+                            if (command == "archive" || command == "delete") client.select(null)
+                        }
+                    }
+                    if (!command.startsWith("caffy_")) scope.launch { delay(1_700); client.refresh() }
+                    // The list row is already right; old details would override it until re-read.
+                    if (rowOptions?.key == target.key && !command.startsWith("caffy_")) rowControls = null
+                    // Caffy's badge comes from these details, so it needs them even with the sheet closed.
+                    if (rowOptions?.key == target.key || command.startsWith("caffy_")) {
+                        scope.launch {
+                            runCatching { client.sessionControls(target) }
+                                .onSuccess { if (rowOptions?.key == target.key) rowControls = it }
+                                .onFailure { if (rowOptions?.key == target.key)
+                                    rowControlError = "T3 control status unavailable: " + it.message }
+                        }
+                    }
+                    return@launch
+                }
                 // Close is idempotent on the desktop: refresh the list and dismiss,
                 // instead of asking the user to inspect state before retrying.
                 if (command == "close" || (command in listOf("archive", "delete") && receipt == "Delivered")) {
@@ -826,6 +859,7 @@ fun OmniAiModesScreen(
                 }
                 if (receipt == "Unknown" || receipt == "Pending") {
                     rowControlError = "T3 has not confirmed ${command.replace('_', ' ')}. Refresh PC state before retrying."
+                    if (nativeTarget) scope.launch { runCatching { client.refresh() } }
                     runCatching { client.sessionControls(target) }
                         .onSuccess { if (rowOptions?.key == target.key) rowControls = it }
                     return@launch
@@ -845,8 +879,6 @@ fun OmniAiModesScreen(
                         else "Stop accepted, but session has not reported Idle yet. Check again shortly."
                 }
                 rowControlError = null
-                // Native placement changes (settle/snooze/pin/rename) reshape the list.
-                if (target.kind == "t3/thread" && !command.startsWith("caffy_")) runCatching { client.refresh() }
                 if (rowOptions?.key == target.key) {
                     try { rowControls = client.sessionControls(target) }
                     catch (e: Exception) {
@@ -1014,20 +1046,29 @@ fun OmniAiModesScreen(
     }
     val nativeList = listProvider == "t3" && threadKind == "t3/thread"
 
+    // Opened from a notification or Home card, with a session ID or full key. Native threads open
+    // even when they aren't in the list (settled ones aren't); others wait for the list.
     LaunchedEffect(initialSessionId, sessions) {
-        if (!initialApplied && initialSessionId != null) {
-            sessions.firstOrNull { it.id == initialSessionId || it.key == initialSessionId }?.let {
-                initialApplied = true
-                listMode = false
-                client.select(it.key)
+        if (initialApplied || initialSessionId == null) return@LaunchedEffect
+        val key = sessions.firstOrNull { it.id == initialSessionId || it.key == initialSessionId }?.key
+            ?: when {
+                initialSessionId.startsWith("t3:thread:") -> initialSessionId
+                initialSessionId.startsWith("thread:") -> "t3:$initialSessionId"
+                else -> return@LaunchedEffect
             }
-        }
+        initialApplied = true
+        listMode = false
+        // Not in this effect: the next list change would cancel the read.
+        scope.launch { client.select(key) }
     }
     // Opening a row already starts its full history read. Do not issue a second
     // simultaneous read merely because the conversation screen became visible.
     var wasConnected by remember { mutableStateOf(online) }
     LaunchedEffect(online) {
-        if (online && !wasConnected && selectedKey != null) client.select(selectedKey)
+        // Not in this effect: another connection change would cancel the read. A re-read, not a new
+        // open: that would drop loaded earlier pages and "Mark unread".
+        if (online && !wasConnected && !listMode && selectedKey != null)
+            scope.launch { client.select(selectedKey, reload = true, fresh = true) }
         wasConnected = online
     }
     // Keep reading the latest state inside the long-lived poll coroutine. Previously the
@@ -1040,14 +1081,37 @@ fun OmniAiModesScreen(
         outbox.any { item -> item.provider == selected?.provider &&
             item.target == selected?.id && item.state in listOf("InFlight", "Accepted") &&
             System.currentTimeMillis() - item.createdAt in 0L..60_000L }
-    val selectedNowRunning by rememberUpdatedState(
-        selected?.isRunning() == true || nativeAwaitingHistory)
-    LaunchedEffect(online, listMode, selectedKey) {
-        if (online && !listMode && selectedKey != null) {
-            while (true) {
-                // Active, visible conversation only. Live pushes remain the preferred path.
-                delay(if (selectedNowRunning) 1_000L else 2_000L)
-                client.select(selectedKey, reload = true)
+    // Native threads get live pushes and every read shares one connection to T3, so poll gently.
+    val pollDelay by rememberUpdatedState(when {
+        // Not on the PC (deleted?): each lookup there reads the whole thread list.
+        selected == null -> 30_000L
+        nativeAwaitingHistory -> 1_500L
+        selected?.kind == "t3/thread" -> if (selected.isRunning()) 3_000L else 8_000L
+        selected?.isRunning() == true -> 1_000L
+        else -> 2_000L
+    })
+    // Nothing is watched or polled in the list, or while the app is in the background.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val showsChat = !listMode && !humanInbox
+    LaunchedEffect(showsChat, lifecycle) {
+        if (showsChat) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            client.setOnScreen(true)
+            try { kotlinx.coroutines.awaitCancellation() } finally { client.setOnScreen(false) }
+        }
+    }
+    // Restarts once the session is known, so its first poll doesn't wait out the slow pace.
+    LaunchedEffect(online, showsChat, selectedKey, selected == null, lifecycle) {
+        if (online && showsChat && selectedKey != null) {
+            var returning = false
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // Coming back to the app reads at once; opening a conversation already did.
+                if (returning) client.select(selectedKey, reload = true, fresh = true)
+                returning = true
+                while (true) {
+                    // Live pushes remain the preferred path.
+                    delay(pollDelay)
+                    client.select(selectedKey, reload = true)
+                }
             }
         }
     }
@@ -1057,8 +1121,17 @@ fun OmniAiModesScreen(
     fun schedulerCarrier(target: AgentSessionUi? = null): AgentSessionUi? =
         target ?: sessions.firstOrNull { isT3Browser(it) &&
             it.capabilities.contains("RemoteControl") }
+    var attentionRefreshing by remember { mutableStateOf(false) }
+    var attentionRefreshMs by remember { mutableLongStateOf(0L) }
+    // Sessions T3 couldn't read the requests through; any other one gives the same list.
+    val silentCarriers = remember { mutableSetOf<String>() }
     fun refreshAttentionRequests() {
-        val carrier = schedulerCarrier() ?: return
+        val carriers = sessions.filter { isT3Browser(it) && it.capabilities.contains("RemoteControl") }
+        if (carriers.all { it.key in silentCarriers }) silentCarriers.clear()
+        val carrier = carriers.firstOrNull { it.key !in silentCarriers } ?: return
+        if (attentionRefreshing) return
+        attentionRefreshing = true
+        val startedAt = System.currentTimeMillis()
         scope.launch {
             try {
                 val details = client.sessionControls(carrier, timeoutSeconds = 20L)
@@ -1080,14 +1153,26 @@ fun OmniAiModesScreen(
                         ?.let(::prepfileStatus) }
                 if (jobs != null) prepfileJobs = jobs
             } catch (error: Exception) {
+                silentCarriers += carrier.key
                 if (attentionSheet) attentionError = "Could not synchronize GMA: ${error.message}"
+            } finally {
+                attentionRefreshing = false
+                attentionRefreshMs = System.currentTimeMillis() - startedAt
             }
         }
     }
-    LaunchedEffect(online, t3Connected, sessions.size) {
-        while (online && t3Connected) {
-            refreshAttentionRequests()
-            delay(20_000)
+    // Status only (new requests are pushed), so it can pause while the app is in the background
+    // or a native thread is open, whose messages would have to wait behind it.
+    val nativeOpen = showsChat && selected?.kind == "t3/thread"
+    LaunchedEffect(online, t3Connected, schedulerCarrier() != null, nativeOpen, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (online && t3Connected && !nativeOpen) {
+                refreshAttentionRequests()
+                // This read waits on the T3 window and holds up message reads behind it, so
+                // back off (to 2 minutes at most) while the PC answers slowly.
+                delay(20_000)
+                delay((attentionRefreshMs * 8).coerceIn(0L, 100_000L))
+            }
         }
     }
     fun controlAttention(request: PhoneAgentAttention, command: String, minutes: Int? = null,
@@ -2097,6 +2182,14 @@ fun OmniAiModesScreen(
                         Icon(Icons.Default.Add, "New session", tint = p.text, modifier = Modifier.size(23.dp))
                     }
                 }
+                if (!listMode && selected?.kind == "t3/thread" &&
+                    selected.capabilities.contains("RemoteControl")) OmniIconButton(
+                    onClick = { performRowControl(selected, if (selected.settled) "unsettle" else "settle") },
+                    enabled = online && !rowControlBusy, modifier = Modifier.size(36.dp)) {
+                    Icon(if (selected.settled) Icons.Default.Undo else Icons.Default.TaskAlt,
+                        if (selected.settled) "Un-settle thread" else "Settle thread", tint = p.text,
+                        modifier = Modifier.size(20.dp))
+                }
                 Box {
                     var menu by remember { mutableStateOf(false) }
                     OmniIconButton(onClick = {
@@ -2627,15 +2720,10 @@ fun OmniAiModesScreen(
                         val staleMetadata = item.text.startsWith(item.kind) &&
                             item.text.contains("\n{") &&
                             item.text.contains("\"type\":\"${item.kind}\"")
-                        item.kind in listOf("user_message", "assistant_message") &&
+                        (item.kind in listOf("user_message", "assistant_message") ||
+                            nativeNoteLabel(item.kind) != null) &&
                             !staleMetadata && (item.text.isNotBlank() || item.streaming)
                     } else history
-                }
-                var clock by remember { mutableLongStateOf(System.currentTimeMillis()) }
-                LaunchedEffect(running, selected?.needsAttention()) {
-                    // 1s ticker only while something on screen is counting.
-                    while (running) { clock = System.currentTimeMillis(); delay(1_000) }
-                    clock = System.currentTimeMillis()
                 }
                 // When the phone itself last saw new content; complements provider lastActivityAt.
                 var lastContentAt by remember(selectedKey) { mutableLongStateOf(0L) }
@@ -2720,7 +2808,7 @@ fun OmniAiModesScreen(
                                     style = MaterialTheme.typography.labelSmall)
                                 if (online && historyNotice!!.contains("failed", ignoreCase = true))
                                     OmniButton(onClick = {
-                                        selectedKey?.let { key -> scope.launch { client.select(key, reload = true) } }
+                                        selectedKey?.let { key -> scope.launch { client.select(key, reload = true, fresh = true) } }
                                     },
                                         variant = OmniButtonVariant.Ghost) { Text("Retry") }
                             }
@@ -2732,12 +2820,35 @@ fun OmniAiModesScreen(
                                 Icon(Icons.Default.ChatBubbleOutline, null, tint = p.muted,
                                     modifier = Modifier.size(32.dp))
                                 Text(if (historyLoading) "Loading conversation…"
+                                    else if (historyNotice?.contains("failed", ignoreCase = true) == true)
+                                        "Couldn't load messages from the PC"
+                                    else if (online && older != null) "No recent messages"
                                     else if (online) "No messages yet"
                                     else "Nothing cached for this conversation",
                                     color = p.muted, style = MaterialTheme.typography.bodySmall)
                             }
                         }
-                        items(conversationHistory, key = { it.id }) { item -> MessageRow(item, p) }
+                        items(conversationHistory, key = { it.id }) { item ->
+                            val question = item.question
+                            if (question != null && selected != null &&
+                                selected.capabilities.contains("RemoteControl")) QuestionCard(question, p, online,
+                                answerSends[question.requestId]) { answers ->
+                                val id = question.requestId
+                                answerSends[id] = AnswerSend()
+                                scope.launch {
+                                    answerSends[id] = try {
+                                        client.answerQuestion(selected, id, answers)
+                                        AnswerSend(sent = true)
+                                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                                    catch (e: Exception) {
+                                        val reason = e.message ?: "The PC didn't confirm the answer"
+                                        // The re-read may have moved the card out of the loaded messages.
+                                        if (client.selected.value == selected.key) note = "Answer failed: $reason"
+                                        AnswerSend(error = reason)
+                                    }
+                                }
+                            } else MessageRow(item, p)
+                        }
                         items(threadOutbox, key = { "local:" + it.id }) { item ->
                             LocalOutgoingRow(item, p, online,
                                 onRetry = {
@@ -2763,18 +2874,8 @@ fun OmniAiModesScreen(
                             .height(40.dp).padding(start = 14.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         if (running) {
-                            val stale = lastUpdate > 0 && clock - lastUpdate > 120_000
-                            CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp,
-                                color = if (stale) p.amber else p.accent)
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (stoppingKey == selected?.key) "Stopping…"
-                                else "Working" + (if (turnStart > 0) " · " + elapsedLabel(turnStart, clock) else ""),
-                                color = p.text, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-                            val detail = selected?.activityText?.takeIf { it.isNotBlank() }
-                                ?: if (lastUpdate > 0) "updated " + shortAge(lastUpdate, clock) + " ago" else null
-                            if (detail != null) Text(" · $detail", Modifier.weight(1f, fill = false),
-                                color = if (stale) p.amber else p.muted, fontSize = 12.sp,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            WorkingLabel(turnStart, lastUpdate, selected?.activityText,
+                                stoppingKey == selected?.key, p)
                             if (canStop && stoppingKey != selected?.key) {
                                 Spacer(Modifier.width(6.dp))
                                 Box(Modifier.width(1.dp).height(16.dp).background(p.border))
@@ -2905,9 +3006,7 @@ fun OmniAiModesScreen(
         val native = target.kind == "t3/thread" && target.capabilities.contains("RemoteControl")
         val details = rowControls
         fun field(name: String): String? =
-            details?.get(name)?.takeUnless { it.isJsonNull }?.let {
-                runCatching { it.asString }.getOrNull()
-            }
+            details?.get(name)?.let(::plainText)
         fun copyValue(label: String, value: String?) {
             if (value.isNullOrBlank()) { rowControlError = "$label is unavailable"; return }
             clipboard.setText(AnnotatedString(value))
@@ -2917,9 +3016,7 @@ fun OmniAiModesScreen(
         // Match the list badge even while the slower detailed-controls RPC is unavailable.
         val currentSession = sessions.firstOrNull { it.key == target.key } ?: target
         fun caffyField(name: String): String? {
-            val detail = caffy?.get(name)?.takeUnless { it.isJsonNull }?.let {
-                runCatching { it.asString }.getOrNull()
-            }
+            val detail = caffy?.get(name)?.let(::plainText)
             // Native controls are authoritative after an action; a cached badge may lag.
             if (native && field("caffyAvailable") == "true") return detail
             if (name == "mode" && currentSession.caffyMode != null)
@@ -3010,9 +3107,12 @@ fun OmniAiModesScreen(
                 }
                 if (native) {
                     if (details == null && rowControlError == null)
-                        Text("Loading thread state…", color = p.muted, fontSize = 12.sp)
-                    val settled = field("settled") == "true"
-                    val snoozeUntil = field("snoozedUntil")?.toLongOrNull()?.takeIf { it > now }
+                        Text("Loading more options…", color = p.muted, fontSize = 12.sp)
+                    // The list already knows these, so the main actions work before details arrive.
+                    val settled = field("settled")?.let { it == "true" } ?: currentSession.settled
+                    val pinned = field("pinned")?.let { it == "true" } ?: currentSession.pinned
+                    val snoozeUntil = (if (details != null) field("snoozedUntil")?.toLongOrNull()
+                        else currentSession.visibilitySnoozedUntil)?.takeIf { it > now }
                     if (target.capabilities.contains("Interrupt") && currentSession.isRunning())
                         SheetAction("Stop turn", p) {
                             scope.launch {
@@ -3033,8 +3133,8 @@ fun OmniAiModesScreen(
                             }
                         }
                     }
-                    SheetAction(if (field("pinned") == "true") "Unpin thread" else "Pin thread", p) {
-                        performRowControl(target, if (field("pinned") == "true") "unpin" else "pin")
+                    SheetAction(if (pinned) "Unpin thread" else "Pin thread", p) {
+                        performRowControl(target, if (pinned) "unpin" else "pin")
                     }
                     SheetAction(if (settled) "Un-settle thread" else "Settle thread", p) {
                         performRowControl(target, if (settled) "unsettle" else "settle"); rowOptions = null
@@ -3047,7 +3147,7 @@ fun OmniAiModesScreen(
                         Text("Snooze", color = p.muted, style = MaterialTheme.typography.labelMedium)
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            desktopSnoozeChoices.forEach { (label, until) ->
+                            desktopSnoozeChoices.ifEmpty { defaultSnoozeChoices() }.forEach { (label, until) ->
                                 FilterChip(false, onClick = {
                                     performRowControl(target, "snooze", mapOf("until" to until)); rowOptions = null
                                 }, label = { Text(label) })
@@ -4294,6 +4394,24 @@ fun OmniAiModesScreen(
     }
 }
 
+/** What the agent is doing and for how long. Counts by itself, so the screen isn't redrawn every second. */
+@Composable private fun RowScope.WorkingLabel(
+    turnStart: Long, lastUpdate: Long, activity: String?, stopping: Boolean, p: AiPalette
+) {
+    val clock = rememberNow(1_000)
+    val stale = lastUpdate > 0 && clock - lastUpdate > 120_000
+    CircularProgressIndicator(Modifier.size(13.dp), strokeWidth = 2.dp, color = if (stale) p.amber else p.accent)
+    Spacer(Modifier.width(8.dp))
+    Text(if (stopping) "Stopping…"
+        else "Working" + (if (turnStart > 0) " · " + elapsedLabel(turnStart, clock) else ""),
+        color = p.text, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    val detail = activity?.takeIf { it.isNotBlank() }
+        ?: if (lastUpdate > 0) "updated " + shortAge(lastUpdate, clock) + " ago" else null
+    if (detail != null) Text(" · $detail", Modifier.weight(1f, fill = false),
+        color = if (stale) p.amber else p.muted, fontSize = 12.sp,
+        maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
 /**
  * One timeline entry, T3-mobile style: your messages are right-aligned bubbles,
  * agent replies are plain full-width text, tool/progress chatter is a one-line
@@ -4305,7 +4423,16 @@ fun OmniAiModesScreen(
     val technical = kind.contains("tool") || kind.contains("command") || kind.contains("progress") ||
         kind.contains("event") || kind.contains("notice")
     var expanded by remember(item.id) { mutableStateOf(false) }
-    if (technical) {
+    val noteLabel = nativeNoteLabel(item.kind)
+    if (noteLabel != null) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 2.dp)) {
+            Text(noteLabel, color = if (item.kind == "error") OmniColors.Bad else p.muted,
+                fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            SelectionContainer {
+                Text(item.text, color = p.text, style = MaterialTheme.typography.bodyMedium, lineHeight = 21.sp)
+            }
+        }
+    } else if (technical) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
             .clickable { expanded = !expanded }
             .padding(horizontal = 4.dp, vertical = 2.dp)) {
@@ -4356,6 +4483,130 @@ fun OmniAiModesScreen(
                 Text(if (item.text.isBlank()) "thinking…" else "writing…", color = p.accent, fontSize = 11.sp)
             } else if (item.partial) Text("partial transcript", color = p.muted, fontSize = 11.sp,
                 modifier = Modifier.padding(top = 3.dp))
+        }
+    }
+}
+
+/** Native thread events worth reading in the chat, with their label; null for everything else. */
+private fun nativeNoteLabel(kind: String): String? = when (kind) {
+    "error" -> "Error"
+    "user_input_request" -> "Question"
+    "run_interrupt_result" -> "Stopped"
+    else -> null
+}
+
+/** A JSON value as text. Hub numbers arrive as doubles ("1.79E12"); this writes them out in full,
+ * so times and counts can be read as whole numbers. */
+private fun plainText(value: com.google.gson.JsonElement): String? = runCatching {
+    val plain = value.asJsonPrimitive
+    if (plain.isNumber) plain.asBigDecimal.stripTrailingZeros().toPlainString() else plain.asString
+}.getOrNull()
+
+/** Confirmation shown after a native thread action. */
+private fun nativeControlNote(command: String): String = when (command) {
+    "settle" -> "Thread settled"
+    "unsettle" -> "Thread un-settled"
+    "pin" -> "Thread pinned"
+    "unpin" -> "Thread unpinned"
+    "snooze" -> "Thread snoozed"
+    "unsnooze" -> "Thread woken"
+    "rename" -> "Thread renamed"
+    "archive" -> "Thread archived"
+    "delete" -> "Thread deleted"
+    "mark_unread" -> "Marked unread"
+    else -> command.replace('_', ' ').replaceFirstChar { it.uppercase() } + " done"
+}
+
+/** Snooze presets used when the desktop hasn't supplied its own. */
+private fun defaultSnoozeChoices(): List<Pair<String, Long>> {
+    val now = System.currentTimeMillis()
+    val morning = java.time.LocalDate.now().plusDays(1).atTime(9, 0)
+        .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+    return listOf("1 hour" to now + HOUR_MS, "3 hours" to now + 3 * HOUR_MS, "Tomorrow 9:00" to morning)
+}
+
+/** A required minimum of choices can't be replaced by text. */
+private val AgentQuestionItemUi.mustPick get() = multiSelect && required == true && minSelections != null
+
+/** The answer to send for one question, or null while unanswered. Same rules as T3's desktop card
+ *  (resolvePendingUserInputAnswer in packages/client-runtime/src/state/pendingUserInput.ts). */
+private fun questionAnswer(q: AgentQuestionItemUi, picked: List<String>, typed: String?): Any? {
+    val mustPick = q.mustPick
+    val text = when {
+        q.choicesOnly -> null
+        q.initialAnswer != null -> typed
+        else -> typed?.trim()?.ifEmpty { null }
+    }
+    if (!text.isNullOrEmpty() && !mustPick) return text
+    if (q.required == false && q.options.isEmpty()) return ""
+    if (!q.multiSelect) return picked.firstOrNull() ?: text
+    // Picking nothing in an optional multiple choice answers "none of these".
+    if (picked.isEmpty()) return if (mustPick) null else text ?: if (q.required == true) null else emptyList<String>()
+    return picked.takeIf { it.size >= (q.minSelections ?: 1) }
+}
+
+/** One answer on its way to the PC: running until it is [sent] or has an [error]. */
+private class AnswerSend(val sent: Boolean = false, val error: String? = null)
+
+/** An agent's pending question: pick an option or type an answer. The card is replaced by a plain
+ *  "Question" note once T3 reports it answered. */
+@Composable private fun QuestionCard(
+    request: AgentQuestionUi, p: AiPalette, online: Boolean, send: AnswerSend?, onSend: (Map<String, Any>) -> Unit
+) {
+    // Saveable: the list drops the card while it is scrolled out of view.
+    var picked by rememberSaveable(request.requestId) { mutableStateOf(mapOf<String, List<String>>()) }
+    var typed by rememberSaveable(request.requestId) { mutableStateOf(request.questions
+        .mapNotNull { q -> q.initialAnswer?.let { q.id to it } }.toMap()) }
+    val sent = send?.sent == true
+    val error = send?.error
+    val sending = send != null && !sent && error == null
+    val given = request.questions.associate { it.id to questionAnswer(it, picked[it.id].orEmpty(), typed[it.id]) }
+    val answers = given.mapNotNull { (id, answer) -> answer?.let { id to it } }.toMap()
+    // An optional question may be left out; some requests still want at least one answer.
+    val complete = (!request.needsAnswer || answers.values.any { it != "" }) &&
+        request.questions.all { given[it.id] != null || it.required == false }
+    OmniCard(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            request.questions.forEach { q ->
+                Text(q.question, color = p.text, style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold)
+                q.options.forEach { option ->
+                    val selected = option.value in picked[q.id].orEmpty()
+                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(8.dp))
+                        .background(p.raised)
+                        .border(1.dp, if (selected) p.accent else p.border, RoundedCornerShape(8.dp))
+                        .clickable(enabled = !sending && !sent) {
+                            val current = picked[q.id].orEmpty()
+                            picked = picked + (q.id to when {
+                                selected -> current - option.value
+                                q.multiSelect -> current + option.value
+                                else -> listOf(option.value)
+                            })
+                            typed = typed - q.id
+                        }.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(option.label, color = p.text, style = MaterialTheme.typography.bodyMedium)
+                            if (option.description.isNotBlank())
+                                Text(option.description, color = p.muted, fontSize = 12.sp)
+                        }
+                        if (selected) Icon(Icons.Default.Check, "Selected", tint = p.accent,
+                            modifier = Modifier.size(18.dp))
+                    }
+                }
+                val minimum = q.minSelections ?: 1
+                if (q.multiSelect && minimum > 1) Text("Pick at least $minimum", color = p.muted, fontSize = 12.sp)
+                if (!q.choicesOnly && !q.mustPick) OmniFormField(typed[q.id].orEmpty(), {
+                    typed = typed + (q.id to it)
+                    if (it.isNotBlank()) picked = picked - q.id
+                }, Modifier.fillMaxWidth(), enabled = !sending && !sent,
+                    placeholder = { Text(if (q.options.isEmpty()) "Type an answer" else "Or type an answer") })
+            }
+            error?.let { Text(it, color = OmniColors.Bad, fontSize = 12.sp) }
+            OmniButton(onClick = { onSend(answers) }, enabled = online && !sending && !sent && complete,
+                modifier = Modifier.fillMaxWidth(), variant = OmniButtonVariant.Primary) {
+                Text(when { sent -> "Answer sent"; sending -> "Sending…"; !online -> "Offline"; else -> "Send answer" })
+            }
         }
     }
 }

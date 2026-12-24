@@ -491,6 +491,16 @@ class TaskBoardPhoneClient(
             // The phone cannot know whether the PC received a timed-out call.
             // A journaled operation ID makes the *same* replay safe, never a new write.
             Log.w("TaskBoardPhone", "Delivery deferred for ${pending.operationId}: ${error.message}")
+            // The task is gone on the PC: retrying can never succeed and would block later edits.
+            if (error.message?.contains("Task not found or archived") == true) {
+                if (isArchive) {
+                    drafts.acknowledge(pending.operationId, pending.operationId)
+                    return@withLock Submission(pending.operationId, "applied")
+                }
+                drafts.conflict(pending.operationId, "", "This task no longer exists on the PC")
+                return@withLock Submission(pending.operationId, "conflict",
+                    details = "This task no longer exists on the PC")
+            }
             signalR.schedulePhoneTaskBoardRecovery()
             return@withLock Submission(pending.operationId, "queued",
                 details = "Saved on phone; will sync automatically")

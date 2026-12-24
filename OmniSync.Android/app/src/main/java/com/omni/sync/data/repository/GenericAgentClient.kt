@@ -3,6 +3,7 @@ package com.omni.sync.data.repository
 import android.content.Context
 import android.util.AtomicFile
 import android.util.Log
+import androidx.compose.runtime.Immutable
 import com.omni.sync.OmniSyncApplication
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
 import java.time.Instant
@@ -32,7 +34,7 @@ data class AgentProviderUi(
     val capabilities: List<String> = emptyList(),
     val kinds: List<String> = emptyList()
 )
-data class AgentSessionUi(
+@Immutable data class AgentSessionUi(
     val provider: String, val id: String, val title: String,
     val kind: String, val activity: String, val confidence: String,
     val conversation: String?, val modes: List<String>,
@@ -70,12 +72,23 @@ data class AgentSessionUi(
 ) {
     val key get() = "$provider:$id"
 }
-data class AgentHistoryUi(
+@Immutable data class AgentHistoryUi(
     val id: String, val kind: String, val text: String, val partial: Boolean,
     val revision: Long = 1, val streaming: Boolean = false,
     /** Provider UTC timestamp, needed to prove native user-message reconciliation. */
-    val sourceAt: String? = null
+    val sourceAt: String? = null,
+    /** Set while the agent is waiting for the user to answer; null once answered. */
+    val question: AgentQuestionUi? = null
 )
+/** [needsAnswer]: the reply is sent as a message, so it can't be left entirely empty. */
+@Immutable data class AgentQuestionUi(val requestId: String, val questions: List<AgentQuestionItemUi>,
+    val needsAnswer: Boolean = false)
+/** [required] is null when the agent didn't say; [choicesOnly] means typed answers aren't accepted. */
+@Immutable data class AgentQuestionItemUi(val id: String, val question: String, val multiSelect: Boolean,
+    val options: List<AgentQuestionOptionUi>, val required: Boolean? = null,
+    val minSelections: Int? = null, val choicesOnly: Boolean = false, val initialAnswer: String? = null)
+/** [label] is shown; [value] is what the agent receives. */
+data class AgentQuestionOptionUi(val label: String, val value: String, val description: String)
 data class NativeProjectUi(
     val id: String, val title: String, val workspaceRoot: String,
     val defaultInstanceId: String? = null, val defaultModel: String? = null,
@@ -136,6 +149,10 @@ private data class SavedAgentRequest(
  * A fixed attempt cap would exhaust during a bad cellular stretch, long before
  * a brief usable connection returns. */
 private const val SAFE_RESUBMIT_WINDOW_MS = 23L * 3600 * 1000
+/** Newest messages of a native thread: enough to show it or bring it up to date, at a fraction of
+ * the size of [NATIVE_PAGE_ROWS], the most the Hub sends at once. */
+private const val NATIVE_TAIL_ROWS = 40
+private const val NATIVE_PAGE_ROWS = 250
 private val T3_MSG_STAMP = Regex("""\[T3-MSG:([0-9a-fA-F-]{36})]""")
 private fun retryableUnknown(item: SavedAgentRequest) =
     item.state == "Unknown" && item.operationId == null &&
@@ -251,7 +268,9 @@ class GenericAgentClient(
     private val diskGuard = Any()
     private val gson = Gson()
     private val disk = AtomicFile(File(context.filesDir, "agent-offline-outbox-v1.json"))
-    private val historyDisk = AtomicFile(File(context.filesDir, "agent-history-cache-v1.json"))
+    /** Offline copies, one file per conversation: only the opened one is read, only the changed one written. */
+    private val historyDir = File(context.filesDir, "agent-history-v2")
+    private val oldHistoryFile = File(context.filesDir, "agent-history-cache-v1.json")
     private val sessionDisk = AtomicFile(File(context.filesDir, "agent-sessions-cache-v1.json"))
     private val archivePrefs=context.getSharedPreferences("agent-history-archive",Context.MODE_PRIVATE)
     private val providerPrefs=context.getSharedPreferences("agent-provider-binding",Context.MODE_PRIVATE)
@@ -275,9 +294,29 @@ class GenericAgentClient(
         Collections.synchronizedMap(LinkedHashMap<String, List<AgentHistoryUi>>(64, .75f, true))
     private val historyOlderCursors: MutableMap<String, String?> =
         Collections.synchronizedMap(mutableMapOf())
-    @Volatile private var lastSessionEventReadAt = 0L
+    @Volatile private var lastHistoryReadAt = 0L
     private val historyLoadMutex = Mutex()
+    /** Newest message each native thread got from a page; later ones were pushed live, perhaps after a gap. */
+    private val pageEnds = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val watchMutex = Mutex()
+    /** Latest-page reads currently in flight, per conversation. */
+    private val historyReads = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private val refreshMutex = Mutex()
+    private val refreshQueued = java.util.concurrent.atomic.AtomicBoolean()
+    /** Held while switching conversations, so a late read can't show its rows under another one. */
+    private val openGuard = Any()
+    private inline fun ifOpen(key: String, update: () -> Unit) =
+        synchronized(openGuard) { if (_selected.value == key) update() }
+    /** Conversations with a read that must be repeated, because newer content was announced meanwhile. */
+    private val rereads: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    /** Opened by the user, but not read successfully yet. */
+    @Volatile private var opening: String? = null
+    /** Marked unread here; the PC's list doesn't report that for native threads. */
+    private val markedUnread: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    /** Rows last written to disk per conversation (hash, ignoring revisions). */
+    private val savedHistory = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    /** Conversations whose offline copy has been read into [historyCache]. */
+    private val offlineLoaded: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val draftPrefs = context.getSharedPreferences("agent-compose-drafts-v1", Context.MODE_PRIVATE)
 
     // Drafts are scoped to a specific session (or the contact composer), never shared
@@ -301,12 +340,16 @@ class GenericAgentClient(
     // confirmed controls.read is more authoritative when that snapshot lags.
     private data class VerifiedNativeCaffy(
         val mode: String?, val paused: Boolean, val onceOnly: Boolean,
-        val intervalMinutes: Int?, val beginAt: Long?
+        val intervalMinutes: Int?, val beginAt: Long?,
+        val readAt: Long = System.currentTimeMillis()
     )
     private val verifiedNativeCaffy = Collections.synchronizedMap(mutableMapOf<String, VerifiedNativeCaffy>())
-    @Volatile private var lastNativeCaffySyncAt = 0L
-    private fun withVerifiedCaffy(session: AgentSessionUi): AgentSessionUi {
-        val state = verifiedNativeCaffy[session.key] ?: return session
+    /** Adds what this phone knows better than the PC's list. */
+    private fun withLocalState(row: AgentSessionUi): AgentSessionUi {
+        val session = if (row.unread == null && row.key in markedUnread) row.copy(unread = true) else row
+        // The snapshot only lags briefly; after that it is the newer source again.
+        val state = verifiedNativeCaffy[session.key]
+            ?.takeIf { System.currentTimeMillis() - it.readAt < 60_000L } ?: return session
         return session.copy(caffyMode = state.mode, caffyPaused = state.paused,
             caffyOnceOnly = state.onceOnly, caffyIntervalMinutes = state.intervalMinutes,
             caffyBeginAt = state.beginAt)
@@ -321,6 +364,7 @@ class GenericAgentClient(
     val archiveSearch:StateFlow<List<Pair<String,AgentHistoryUi>>> = _archiveSearch
     fun setArchiveEnabled(enabled:Boolean){
         _archiveEnabled.value=enabled
+        savedHistory.clear() // Saved again, now with (or without) the archive.
         archivePrefs.edit().putBoolean("enabled",enabled).apply()
     }
     private val _archiveQuery = MutableStateFlow("")
@@ -355,7 +399,6 @@ class GenericAgentClient(
     init {
         synchronized(diskGuard) {
             loadOutbox()
-            loadHistory()
             loadSessions()
             // A process can die after calling Hub, before persisting the result.
             // Such messages cannot safely be retransmitted without reconciliation.
@@ -369,6 +412,7 @@ class GenericAgentClient(
             if (outboxWritable) persistOutbox()
             publishOutbox()
         }
+        scope.launch { splitOldHistory() }
         scope.launch {
             _createdSessionKey.collectLatest { id ->
                 if (id != null) providerPrefs.edit().putString("lastCreatedSession", id).apply()
@@ -377,9 +421,11 @@ class GenericAgentClient(
         scope.launch {
             signalR.hubAuthenticated.collectLatest { authenticated ->
                 if (authenticated) {
-                    // Send durable messages before the potentially slow paged catalog.
-                    drain()
-                    recoverCapacityCreate()
+                    // Durable messages first; the list doesn't wait for them.
+                    scope.launch {
+                        drain()
+                        recoverCapacityCreate()
+                    }
                     refresh()
                 } else {
                     _status.value = "Offline; messages are saved on this device."
@@ -387,9 +433,10 @@ class GenericAgentClient(
             }
         }
         scope.launch {
-            signalR.agentEvents.collectLatest { event ->
+            // Never collectLatest: the next push would cancel a refresh already in progress.
+            signalR.agentEvents.collect { event ->
                 when (event.get("method")?.asString) {
-                    "providers.changed" -> {refresh();drain()}
+                    "providers.changed" -> scope.launch { queueRefresh(); drain() }
                     "session.changed" -> {
                         val summary = event.obj("payload")
                         val updated = summary?.let { parseSession(it) }
@@ -447,8 +494,11 @@ class GenericAgentClient(
                                 else _sessions.value.map { if (it.key == updated.key) preserved else it }
                             val current = _selected.value
                             val now = System.currentTimeMillis()
-                            if (current == updated.key && now - lastSessionEventReadAt > 900) {
-                                lastSessionEventReadAt = now
+                            // Skipped right after any other read, such as the screen's own poll:
+                            // a working native thread changes every second.
+                            val pace = if ((previous ?: updated).kind == "t3/thread") 3_000L else 900L
+                            if (onScreen && current == updated.key && now - lastHistoryReadAt > pace) {
+                                lastHistoryReadAt = now
                                 scope.launch { select(current, reload = true) }
                             }
                         }
@@ -478,16 +528,16 @@ class GenericAgentClient(
                         }
                         // Native Accepted is a durable, committed user turn. Fetch it now
                         // instead of waiting for the 1-2s UI poll or a model reply.
-                        nativeRefreshKey?.let { key -> scope.launch { select(key, reload = true) } }
+                        nativeRefreshKey?.let { key -> scope.launch { select(key, reload = true, fresh = true) } }
                     }
-                    "resync.required" -> refresh()
+                    "resync.required" -> scope.launch { queueRefresh() }
                 }
             }
         }
         scope.launch {
             while (true) {
                 delay(120_000)
-                if (signalR.hubAuthenticated.value && _selected.value != null) watchSelection()
+                if (signalR.hubAuthenticated.value && onScreen && _selected.value != null) watchSelection()
             }
         }
         // Independent delivery clock: a slow catalog refresh or status poll must
@@ -597,7 +647,8 @@ class GenericAgentClient(
             part.str("markdown") ?: part.str("text") ?: part.str("summary")
                 ?: part.str("label")
         }.filter(String::isNotBlank)
-        if (readable.isNotEmpty()) return readable.joinToString("\n")
+        // Agents often end with blank lines, which would leave gaps in the chat.
+        if (readable.isNotEmpty()) return readable.joinToString("\n").trimEnd()
         // Some older T3 bridges provide text only inside the native item.
         return parts.mapNotNull { part ->
             if (part.str("type") != "native.turn_item") return@mapNotNull null
@@ -605,6 +656,50 @@ class GenericAgentClient(
                 ?.takeIf(String::isNotBlank)
         }.joinToString("\n")
     }
+
+    private fun parseHistoryRow(element: JsonElement): AgentHistoryUi? {
+        val row = element.asObjectOrNull() ?: return null
+        val id = row.str("id") ?: return null
+        return AgentHistoryUi(id, row.str("kind") ?: "Notice", historyContent(row),
+            row.str("completeness") != "Full",
+            row.get("revision")?.let { runCatching { it.asLong }.getOrNull() } ?: 1L,
+            row.flag("streaming"), row.str("at"),
+            row.array("parts")?.mapNotNull { it.asObjectOrNull() }
+                ?.firstOrNull { it.str("type") == "question" }?.let(::parseQuestion))
+    }
+    private fun parseQuestion(part: JsonObject): AgentQuestionUi? {
+        val requestId = part.str("requestId") ?: return null
+        val questions = part.array("questions")?.mapNotNull { raw ->
+            val q = raw.asObjectOrNull() ?: return@mapNotNull null
+            AgentQuestionItemUi(q.str("id") ?: return@mapNotNull null, q.str("question").orEmpty(),
+                q.flag("multiSelect"), q.array("options")?.mapNotNull { option ->
+                    val o = option.asObjectOrNull() ?: return@mapNotNull null
+                    val label = o.str("label") ?: return@mapNotNull null
+                    AgentQuestionOptionUi(label, o.str("value") ?: label, o.str("description").orEmpty())
+                }.orEmpty(),
+                q.get("required")?.takeIf { it.isJsonPrimitive }?.asBoolean,
+                q.get("minSelections")?.takeIf { it.isJsonPrimitive }?.asInt,
+                q.flag("choicesOnly"), q.str("initialAnswer"))
+        }.orEmpty()
+        return if (questions.isEmpty()) null
+            else AgentQuestionUi(requestId, questions, part.flag("needsAnswer"))
+    }
+    /** Messages the offline archive has for a conversation; empty when archiving is off. */
+    private suspend fun archived(key: String): List<AgentHistoryUi> =
+        if (!_archiveEnabled.value) emptyList() else withContext(Dispatchers.IO) {
+            runCatching { archive.read(key, 500) }.getOrDefault(emptyList())
+        }
+    /** What the open conversation shows: the loaded messages, preceded by [archived] ones that aren't
+     * loaded. The archive must never replace what was just downloaded. */
+    private fun shownHistory(key: String, archived: List<AgentHistoryUi>): List<AgentHistoryUi> {
+        val current = historyCache[key].orEmpty()
+        val known = current.mapTo(HashSet()) { stableId(it.id) }
+        // The archive may hold several numbered copies of one browser message.
+        return archived.filterNot { stableId(it.id) in known }
+            .asReversed().distinctBy { stableId(it.id) to it.text }.asReversed() + current
+    }
+    /** Browser chat IDs ("dom:turn:role:index") are renumbered as the chat grows; turn and role stay. */
+    private fun stableId(id: String) = if (id.startsWith("dom:")) id.substringBeforeLast(':') else id
 
     /** Collapses the transport states into the few the user cares about. */
     private fun phaseOf(it: SavedAgentRequest) = when {
@@ -697,40 +792,65 @@ class GenericAgentClient(
             catch (e: Exception) {sessionDisk.failWrite(stream);throw e}
         } catch (e: Exception) {Log.w("GenericAgents","Session cache write failed",e)}
     }
-    private fun loadHistory() {
-        if (!historyDisk.baseFile.exists()) return
-        try {
-            if (historyDisk.baseFile.length() > 3 * 1024 * 1024) return
-            val root = historyDisk.openRead().bufferedReader().use { JsonParser.parseReader(it).asJsonObject }
-            for ((id, array) in root.entrySet()) {
-                if (id.length > 280 || !array.isJsonArray) continue
-                historyCache[id] = array.asJsonArray.toList().takeLast(200).mapNotNull {
-                    runCatching { gson.fromJson(it, AgentHistoryUi::class.java) }.getOrNull()
-                }
+    private fun historyFile(key: String) = AtomicFile(File(historyDir,
+        MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) } + ".json"))
+    /** Finished messages only: offline, a reply still being written would look "writing" forever. */
+    private fun offlineRows(rows: List<AgentHistoryUi>) = rows.filterNot { it.streaming }.takeLast(200)
+    private fun contentHash(rows: List<AgentHistoryUi>) = rows.map { it.copy(revision = 0) }.hashCode()
+    private fun parseSaved(rows: JsonElement): List<AgentHistoryUi> = rows.asJsonArray.mapNotNull {
+        runCatching { gson.fromJson(it, AgentHistoryUi::class.java) }.getOrNull()
+    }
+    /** Reads a conversation's offline copy, the first time it is opened. */
+    private suspend fun loadOffline(key: String) = withContext(Dispatchers.IO) {
+        if (!offlineLoaded.add(key)) return@withContext
+        val file = historyFile(key)
+        if (!file.baseFile.exists()) return@withContext
+        runCatching {
+            val saved = file.openRead().bufferedReader().use { parseSaved(JsonParser.parseReader(it)) }
+            synchronized(historyCache) {
+                // Already read from the PC: these rows may not connect to that page.
+                if (historyOlderCursors.containsKey(key)) return@synchronized
+                val live = historyCache[key].orEmpty()
+                val ids = live.mapTo(HashSet()) { it.id }
+                historyCache[key] = saved.filterNot { it.id in ids } + live
+                savedHistory[key] = contentHash(saved)
             }
-        } catch (e: Exception) {
-            Log.w("GenericAgents", "Partial offline history unavailable", e)
-        }
+        }.onFailure { Log.w("GenericAgents", "Offline copy unavailable", it) }
     }
-    private fun saveHistory() = synchronized(diskGuard) {
-        val root = JsonObject()
-        val recent = synchronized(historyCache) { historyCache.entries.toList().takeLast(64) }
-        for ((id, items) in recent) {
-            root.add(id, gson.toJsonTree(items.takeLast(200)))
-        }
-        val encoded = gson.toJson(root).toByteArray(Charsets.UTF_8)
-        if (encoded.size > 3 * 1024 * 1024) return@synchronized
-        val stream = historyDisk.startWrite()
+    private fun writeOffline(key: String, rows: List<AgentHistoryUi>) = synchronized(historyDir) {
+        historyDir.mkdirs()
+        val file = historyFile(key)
+        val added = !file.baseFile.exists()
+        val stream = file.startWrite()
         try {
-            stream.write(encoded)
-            historyDisk.finishWrite(stream)
+            stream.write(gson.toJson(rows).toByteArray(Charsets.UTF_8))
+            file.finishWrite(stream)
         } catch (e: Exception) {
-            historyDisk.failWrite(stream)
-            Log.w("GenericAgents", "Unable to save offline history", e)
+            file.failWrite(stream)
+            throw e
         }
+        if (added) historyDir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(64)?.forEach { it.delete() }
     }
-    private suspend fun watchSelection() {
-        val key=_selected.value
+    /** Earlier versions kept every conversation in one file. */
+    private fun splitOldHistory() {
+        if (!oldHistoryFile.exists()) return
+        runCatching {
+            val root = oldHistoryFile.bufferedReader().use { JsonParser.parseReader(it).asJsonObject }
+            for ((key, rows) in root.entrySet())
+                if (!historyFile(key).baseFile.exists()) writeOffline(key, offlineRows(parseSaved(rows)))
+        }.onFailure { Log.w("GenericAgents", "Earlier offline copies not carried over", it) }
+        oldHistoryFile.delete()
+    }
+    /** Whether the selected conversation is visible; only then is it watched and re-read on changes. */
+    @Volatile private var onScreen = false
+    fun setOnScreen(visible: Boolean) {
+        if (onScreen == visible) return
+        onScreen = visible
+        if (signalR.hubAuthenticated.value) scope.launch { watchSelection() }
+    }
+    /** One at a time, so the last call always sends the current state. */
+    private suspend fun watchSelection() = watchMutex.withLock {
+        val key=_selected.value.takeIf { onScreen }
         val session=_sessions.value.firstOrNull {it.key==key}
         runCatching {
             signalR.agentCall("sessions.watch",mapOf("sessions" to (
@@ -747,6 +867,58 @@ class GenericAgentClient(
         else -> prev.revision <= item.revision
     }
 
+    /** The newer copy of each page row, in the page's own order. A row whose content didn't change
+     * stays the same object (every T3 event ticks its revision), so nothing is redrawn or saved for it. */
+    private fun freshest(loaded: List<AgentHistoryUi>, page: List<AgentHistoryUi>): List<AgentHistoryUi> {
+        val known = loaded.associateBy { it.id }
+        return page.map { row ->
+            known[row.id]?.takeIf { !newer(it, row) || it == row.copy(revision = it.revision) } ?: row
+        }
+    }
+    /** Where a native page continues the loaded rows without a gap, or -1. Without a cursor, rows from
+     * disk or a trimmed list restart together with it. A live push alone doesn't connect either:
+     * messages before it may be missing. A reply last seen unfinished has moved past this page: it
+     * has to be fetched again. Caller holds [historyCache]. */
+    private fun nativeOverlap(key: String, loaded: List<AgentHistoryUi>, page: List<AgentHistoryUi>): Int {
+        val overlap = loaded.indexOfFirst { it.id == page.first().id }
+        return if (overlap >= 0 && historyOlderCursors.containsKey(key) &&
+            overlap <= loaded.indexOfLast { it.id == pageEnds[key] } &&
+            loaded.take(overlap).none { it.streaming }) overlap else -1
+    }
+    /** Puts the latest page into the loaded rows. For [native] threads T3 is authoritative: rows it
+     * no longer returns are gone (rolled back), and rows from before a possible gap are dropped, since
+     * "Load earlier" fetches them again. A browser chat can't be paged, so its older rows stay.
+     * [connected] is false when the page starts at a row we never had; [start] is what was loaded when
+     * the read began. */
+    private fun mergeLatest(cached: List<AgentHistoryUi>, page: List<AgentHistoryUi>, older: String?,
+                            connected: Boolean, native: Boolean,
+                            start: Set<AgentHistoryUi>): List<AgentHistoryUi> {
+        val wholeThread = native && older == null
+        if (page.isEmpty() && !wholeThread) return cached
+        val ids = page.mapTo(HashSet()) { it.id }
+        // Drop the old copy of renumbered browser messages.
+        val stable = page.mapTo(HashSet()) { stableId(it.id) }
+        val loaded = cached.filter { it.id in ids || stableId(it.id) !in stable }
+        val last = loaded.indexOfLast { it.id in ids }
+        // Replies pushed while the read was running can be ahead of the page.
+        val ahead = loaded.drop(last + 1).filter {
+            if (it in start) !native && last >= 0 else it.streaming || last >= 0
+        }
+        val before = when {
+            wholeThread || (native && !connected) -> emptyList()
+            connected -> loaded.takeWhile { it.id != page.first().id }
+            else -> loaded.take(last + 1).ifEmpty { loaded - ahead.toSet() }
+        }
+        return before.filterNot { it.id in ids } + freshest(loaded, page) + ahead
+    }
+    /** Puts an earlier page in front of the loaded rows (or over the part it overlaps). */
+    private fun mergeEarlier(loaded: List<AgentHistoryUi>, page: List<AgentHistoryUi>): List<AgentHistoryUi> {
+        if (page.isEmpty()) return loaded
+        val ids = page.mapTo(HashSet()) { it.id }
+        val start = loaded.indexOfFirst { it.id == page.first().id }.coerceAtLeast(0)
+        return loaded.take(start) + freshest(loaded, page) + loaded.drop(start).filterNot { it.id in ids }
+    }
+
     /** Hub `session.item` push: the in-progress assistant reply (full text so far) for a
      * watched session. Upserted into the open timeline; a final push triggers a canonical read. */
     private fun applyLiveItem(payload: JsonObject?) {
@@ -759,7 +931,7 @@ class GenericAgentClient(
             raw.str("completeness") != "Full",
             raw.get("revision")?.let { runCatching { it.asLong }.getOrNull() } ?: 1L,
             streaming, raw.str("at"))
-        val merged = synchronized(historyCache) {
+        synchronized(historyCache) {
             val list = historyCache[key].orEmpty()
             val prev = list.firstOrNull { it.id == id }
             if (prev != null && !newer(prev, item)) return@synchronized null
@@ -769,9 +941,10 @@ class GenericAgentClient(
         payload.str("activityAt")?.let { at ->
             _sessions.value = _sessions.value.map { if (it.key == key) it.copy(lastActivityAt = at) else it }
         }
-        if (_selected.value == key) {
-            _history.value = merged
-            if (!streaming) scope.launch { select(key, reload = true) }
+        ifOpen(key) {
+            // Keep archived rows shown above the live ones.
+            _history.value = shownHistory(key, _history.value)
+            if (!streaming) scope.launch { select(key, reload = true, fresh = true) }
         }
     }
 
@@ -815,7 +988,13 @@ class GenericAgentClient(
     /** When true, the catalog also loads settled/snoozed native threads (off by default: there are hundreds). */
     @Volatile var includeSettled = false
 
-    suspend fun refresh() = refreshMutex.withLock {
+    /** Refresh for a pushed event: a burst shares the one refresh that hasn't started yet. */
+    private suspend fun queueRefresh() {
+        if (refreshQueued.compareAndSet(false, true)) refresh()
+    }
+
+    suspend fun refresh() = withContext(Dispatchers.IO) { refreshMutex.withLock {
+        refreshQueued.set(false)
         if (!signalR.hubAuthenticated.value) return@withLock
         try {
             val rows = signalR.agentCall("providers.list").asJsonArray
@@ -832,7 +1011,6 @@ class GenericAgentClient(
             // Publish each page as it arrives. Waiting for the entire desktop
             // catalog makes the AI screen appear empty if any later page stalls.
             // The first page also carries cached entries until traversal finishes.
-            val previouslyKnown = _sessions.value
             val collected = LinkedHashMap<String, AgentSessionUi>()
             val cursors = HashSet<String>()
             var cursor: String? = null
@@ -845,15 +1023,15 @@ class GenericAgentClient(
                 val page = try {
                     signalR.agentCall("sessions.list", params).asJsonObject
                 } catch (e: Exception) {
-                    warning = "Session catalog partially refreshed (\${collected.size} loaded): \${e.message}"
+                    warning = "Session catalog partially refreshed (${collected.size} loaded): ${e.message}"
                     break
                 }
                 page.array("items")?.forEach { item ->
                     val session = item.asObjectOrNull()?.let { parseSession(it) } ?: return@forEach
-                    collected[session.key] = withVerifiedCaffy(session)
+                    collected[session.key] = withLocalState(session)
                 }
                 _sessions.value = (collected.values +
-                    previouslyKnown.filterNot { collected.containsKey(it.key) }).toList()
+                    _sessions.value.filterNot { collected.containsKey(it.key) }).toList()
                 if (pageIndex == 0) saveSessions()
                 warning = page.str("warning") ?: warning
                 val next = page.str("next")
@@ -863,24 +1041,16 @@ class GenericAgentClient(
                 }
                 cursor = next
             }
-            if (complete) _sessions.value = collected.values.toList()
-            if (collected.isNotEmpty()) saveSessions()
-            // The desktop's native Caffy catalogue may omit a freshly set badge.
-            // Reconcile displayed threads with read-only controls periodically,
-            // without delaying catalogue loading or resending any Caffy command.
-            val now = System.currentTimeMillis()
-            if (now - lastNativeCaffySyncAt > 60_000L &&
-                _sessions.value.any { it.kind == "t3/thread" }) {
-                lastNativeCaffySyncAt = now
-                scope.launch {
-                    _sessions.value.filter { it.kind == "t3/thread" &&
-                        it.capabilities.contains("RemoteControl") }.take(30).forEach { session ->
-                        if (!signalR.hubAuthenticated.value) return@launch
-                        try { sessionControls(session, timeoutSeconds = 12L) }
-                        catch (_: Exception) { /* No badge claim without verified status. */ }
-                    }
-                }
+            // The open conversation stays, even when settled threads are not being listed.
+            if (complete) {
+                val open = _sessions.value.firstOrNull {
+                    it.key == _selected.value && !collected.containsKey(it.key) }
+                _sessions.value = collected.values.toList() + listOfNotNull(open)
+                // It was settled, archived or deleted on the PC: show its real state, or drop it.
+                if (open != null && refreshExactSession(open.key) == null)
+                    _sessions.value = _sessions.value.filterNot { it.key == open.key }
             }
+            if (collected.isNotEmpty()) saveSessions()
             if (!complete && warning.isNullOrBlank())
                 warning = "Session catalog is incomplete; showing cached conversations too."
             watchSelection()
@@ -888,7 +1058,7 @@ class GenericAgentClient(
         } catch (e: Exception) {
             _status.value = "Provider refresh failed: ${e.message}"
         }
-    }
+    } }
     /** Resolve an exact session independently of the paginated catalog.
      * Useful immediately after Create, while the desktop publication catches up. */
     suspend fun ensureSession(key: String): Boolean {
@@ -909,43 +1079,90 @@ class GenericAgentClient(
             false
         }
     }
-    /** Update just the selected session while a remote browser is loading.
-     * Polling the complete 500+ session catalog would delay conversation reads. */
+    /** Update just one session: polling the complete 500+ session catalog would delay
+     * conversation reads. Null when the PC no longer has it; the known row when it can't say. */
     private suspend fun refreshExactSession(key: String): AgentSessionUi? {
         val known = _sessions.value.firstOrNull { it.key == key } ?: return null
         return try {
             val result = signalR.agentCall("sessions.get", mapOf(
                 "session" to mapOf("provider" to known.provider, "id" to known.id)
             )).asJsonObject
-            val updated = parseSession(result) ?: return known
+            val updated = withLocalState(parseSession(result) ?: return known)
             _sessions.value = _sessions.value.map { if (it.key == key) updated else it }
             updated
         } catch (e: Exception) {
-            Log.d("GenericAgents", "Selected browser metadata not ready: $key", e)
-            known
+            Log.d("GenericAgents", "Exact session state not available: $key", e)
+            if (e.message?.contains("NotFound") == true) null else known
         }
     }
 
-    suspend fun select(key: String?, reload: Boolean = false) {
-        val switched = _selected.value != key
-        if (switched || !reload) {
-            _selected.value = key
-            if (signalR.hubAuthenticated.value) watchSelection()
-            _history.value = if (key!=null && _archiveEnabled.value) {
-                runCatching {archive.read(key,500)}.getOrElse {historyCache[key].orEmpty()}
-            } else historyCache[key].orEmpty()
-            _remoteQueue.value = emptyList()
-            _olderHistoryCursor.value = key?.let { historyOlderCursors[it] }
-            // Loading state is shown by the header/progress bar; notices are for problems only.
-            _historyNotice.value = null
+    /** Opens a conversation, or with [reload] re-reads the open one. [fresh] also repeats a read that
+     * was already running, for when it may have missed something new. */
+    suspend fun select(key: String?, reload: Boolean = false, fresh: Boolean = false) {
+        // Polls and pushes only ever update the conversation that is still open.
+        if (reload && _selected.value != key) return
+        if (!reload) {
+            val cached = key?.let { historyCache[it] }.orEmpty()
+            val previous = synchronized(openGuard) {
+                _selected.value.also {
+                    _selected.value = key
+                    _history.value = cached
+                    _remoteQueue.value = emptyList()
+                    _olderHistoryCursor.value = key?.let { historyOlderCursors[it] }
+                    // Loading state is shown by the header/progress bar; notices are for problems only.
+                    _historyLoading.value = key != null && signalR.hubAuthenticated.value
+                    _historyNotice.value = null
+                }
+            }
+            key?.let(markedUnread::remove)
+            opening = key
+            // Only the open conversation keeps every page the user loaded.
+            if (previous != null && previous != key) synchronized(historyCache) {
+                val rows = historyCache[previous].orEmpty()
+                if (rows.size > 500) {
+                    historyCache[previous] = rows.takeLast(500)
+                    historyOlderCursors.remove(previous)
+                }
+            }
+            if (key != null) loadOffline(key)
+            // Until the first read (or while offline) the archive can fill in more.
+            if (key != null && !(key.startsWith("t3:thread:") && historyOlderCursors.containsKey(key))) {
+                val archived = archived(key)
+                ifOpen(key) { _history.value = shownHistory(key, archived) }
+            }
         }
         if (key == null || !signalR.hubAuthenticated.value) {
             _historyLoading.value = false
+            if (key == null && signalR.hubAuthenticated.value) watchSelection()
             return
         }
-        if (reload && switched) return
-        if (!reload && _selected.value == key) _historyLoading.value = true
-        var chosen = _sessions.value.firstOrNull { it.key == key } ?: return
+        // Screens call this on the UI thread; parsing and merging would make it stutter.
+        withContext(Dispatchers.IO) { read(key, reload, fresh) }
+    }
+    /** The part of [select] that talks to the PC. */
+    private suspend fun read(key: String, reload: Boolean, fresh: Boolean) {
+        // A poll never piles onto a read that is still running for the same conversation.
+        // Asking for the re-read comes first, so a read finishing right now can't miss it.
+        if (reload && fresh) rereads.add(key)
+        if (reload && (historyReads[key] ?: 0) > 0) return
+        // Opened while offline: this is its first real read.
+        if (fresh && opening == key) _historyLoading.value = true
+        // Settled or brand-new threads may not be in the loaded list; look them up directly.
+        val listed = _sessions.value.any { it.key == key }
+        if (!listed) ensureSession(key)
+        val found = _sessions.value.firstOrNull { it.key == key }
+        if (found == null) {
+            if (!reload && onScreen) scope.launch { watchSelection() }
+            ifOpen(key) {
+                _historyLoading.value = false
+                _historyNotice.value = "Loading failed: the PC doesn't have this conversation right now"
+            }
+            return
+        }
+        // Live updates are a bonus; reading the messages doesn't wait for them.
+        // When the screen isn't showing it yet, setOnScreen starts them.
+        if (onScreen && (!reload || !listed || fresh)) scope.launch { watchSelection() }
+        var chosen: AgentSessionUi = found
         val isBrowser = chosen.provider == "t3" && chosen.kind == "t3/chatgpt"
         val now = System.currentTimeMillis()
         val cold = chosen.reachability != "Reachable" || chosen.conversation.isNullOrBlank()
@@ -980,6 +1197,7 @@ class GenericAgentClient(
             }
         }
         if (isBrowser) chosen = refreshExactSession(key) ?: chosen
+        if (_selected.value != key) return
         if (isBrowser && chosen.conversation.isNullOrBlank()) {
             // A fresh ChatGPT chat has no conversation (so no history) until its first
             // message is delivered. Nothing to wait for; let the user send that message.
@@ -998,73 +1216,120 @@ class GenericAgentClient(
             return
         }
         var keepLoading = false
+        historyReads.merge(key, 1, Int::plus)
+        lastHistoryReadAt = System.currentTimeMillis()
+        rereads.remove(key)
         try {
             val session = chosen
-            val page = signalR.agentCall("sessions.history", mapOf(
-                "session" to mapOf("provider" to session.provider, "id" to session.id),
-                "limit" to 100
-            )).asJsonObject
-            val rows = page.array("items")?.mapNotNull { item ->
-                val obj = item.asObjectOrNull() ?: return@mapNotNull null
-                val id = obj.str("id") ?: return@mapNotNull null
-                AgentHistoryUi(id, obj.str("kind") ?: "Notice",
-                    historyContent(obj), obj.str("completeness") != "Full",
-                    obj.get("revision")?.let { runCatching { it.asLong }.getOrNull() } ?: 1L,
-                    obj.flag("streaming"), obj.str("at"))
-            } ?: emptyList()
+            val native = session.kind == "t3/thread"
+            val start = historyCache[key].orEmpty().toHashSet()
+            suspend fun fetch(limit: Int) = signalR.agentCall("sessions.history", mapOf(
+                "session" to mapOf("provider" to session.provider, "id" to session.id), "limit" to limit
+            ), timeoutSeconds = 45L).asJsonObject
+            fun rowsOf(page: JsonObject) =
+                page.array("items")?.mapNotNull(::parseHistoryRow).orEmpty().distinctBy { it.id }
+            var page = fetch(if (native) NATIVE_TAIL_ROWS else 100)
+            var rows = rowsOf(page)
+            // The Hub cut this page short, so it has no usable "older" cursor. That is fine when it
+            // continues what is loaded; otherwise show it and get the whole page.
+            var tail = native && rows.isNotEmpty() && (page.array("items")?.size() ?: 0) >= NATIVE_TAIL_ROWS
+            if (tail) {
+                val preview = synchronized(historyCache) {
+                    val loaded = historyCache[key].orEmpty()
+                    val overlap = nativeOverlap(key, loaded, rows)
+                    // A question before this page may have been answered meanwhile.
+                    if (overlap >= 0 && loaded.take(overlap).none { it.question != null }) null
+                    else mergeLatest(loaded, rows, "", loaded.any { it.id == rows.first().id }, true, start)
+                }
+                if (preview != null) {
+                    if (opening == key) ifOpen(key) { _history.value = preview }
+                    tail = false
+                    page = fetch(NATIVE_PAGE_ROWS)
+                    rows = rowsOf(page)
+                }
+            }
             // A full read is only the *latest page*, not a replacement for pages
             // fetched with Load earlier. Even a manual refresh/reconnect preserves them.
             // Merge against the cache as it stands after the network call, since an
             // older-page request can finish while the latest page is in flight.
+            val older = if (tail) "" else page.str("older")
             val merged = synchronized(historyCache) {
-                val byId = linkedMapOf<String, AgentHistoryUi>()
-                (historyCache[key].orEmpty() + rows).forEach { item ->
-                    val prev = byId[item.id]
-                    if (prev == null || newer(prev, item)) byId[item.id] = item
-                }
-                byId.values.toList().takeLast(500).also { historyCache[key] = it }
+                val loaded = historyCache[key].orEmpty()
+                // A question on an earlier page may have been answered since this thread was last open.
+                if (native && !tail && opening == key && loaded.any { it.question != null }) historyOlderCursors.remove(key)
+                val connected = rows.isEmpty() || (if (native) nativeOverlap(key, loaded, rows) >= 0
+                    else loaded.any { it.id == rows.first().id })
+                if (native) rows.lastOrNull()?.let { pageEnds[key] = it.id }
+                // An existing cursor (null: paged to the beginning) stays, unless this page is now
+                // the oldest thing we hold.
+                if (!tail && (!historyOlderCursors.containsKey(key) || (native && (!connected || older == null))))
+                    historyOlderCursors[key] = older
+                mergeLatest(loaded, rows, older, connected, native, start)
+                    .let { if (native) it else it.takeLast(500) }.also { historyCache[key] = it }
             }
-            absorbDeliveredFromHistory(key, merged)
-            // A null cursor after paging to the beginning means 'exhausted', not
-            // 'uninitialized'. Do not resurrect the Load earlier button on refresh.
-            if (!historyOlderCursors.containsKey(key)) historyOlderCursors[key] = page.str("older")
-            if (_selected.value == key) _olderHistoryCursor.value = historyOlderCursors[key]
-            saveHistory()
-            if (_archiveEnabled.value) {
-                runCatching {archive.record(key,merged)}
-                    .onFailure {Log.w("GenericAgents","Offline history archive write failed",it)}
+            // Settle sent messages first, so one never shows both as sending and as delivered.
+            withContext(Dispatchers.IO) {
+                runCatching { absorbDeliveredFromHistory(key, merged) }
+                    .onFailure { Log.w("GenericAgents", "Receipts for $key not updated", it) }
             }
-            if (session.capabilities.contains("NativeQueue") && !reload) fetchQueue(session)
-            if (_selected.value == key) {
-                if (!reload) rows.lastOrNull()?.let { latest ->
-                    runCatching {
-                        signalR.agentCall("sessions.markSeen",mapOf(
-                            "session" to mapOf("provider" to session.provider, "id" to session.id),
-                            "item" to latest.id, "clientId" to clientId))
-                    }.onSuccess {
-                        _sessions.value = _sessions.value.map { item ->
-                            if (item.key == key) item.copy(unread = false) else item
-                        }
-                    }.onFailure {Log.d("GenericAgents","MarkSeen not supported: ${it.message}")}
-                }
-                _history.value = if (_archiveEnabled.value) {
-                    runCatching {archive.read(key,500)}.getOrDefault(merged)
-                } else merged
+            // T3 now decides which messages a native thread has; the archive would bring back removed ones.
+            val archived = if (native) emptyList() else archived(key)
+            ifOpen(key) {
+                _history.value = shownHistory(key, archived)
+                _historyLoading.value = false
+                _olderHistoryCursor.value = historyOlderCursors[key]
                 // "Load earlier messages" already signals a partial page; no extra notice.
                 _historyNotice.value = page.str("warning")
             }
+            if (opening == key) {
+                opening = null
+                scope.launch { afterOpen(session, rows.lastOrNull()?.id) }
+            }
+            keepOffline(key, merged)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             // A browser chat that is still opening just keeps the progress bar; polling retries.
             keepLoading = isBrowser
-            if (_selected.value == key && !isBrowser)
-                _historyNotice.value = "History read failed; showing cached messages"
+            Log.w("GenericAgents", "History read failed for $key", e)
+            if (!isBrowser) ifOpen(key) {
+                _historyNotice.value = if (_history.value.isEmpty()) "Loading failed; retrying"
+                    else "Refresh failed; showing saved messages"
+            }
         } finally {
-            if (_selected.value == key) _historyLoading.value = keepLoading
+            val others = historyReads.merge(key, -1, Int::plus) ?: 0
+            if (others <= 0 && rereads.remove(key)) scope.launch { select(key, reload = true) }
+            if (_selected.value == key && others <= 0) _historyLoading.value = keepLoading
         }
+    }
+    /** Saves a conversation for offline use when its content changed. */
+    private suspend fun keepOffline(key: String, rows: List<AgentHistoryUi>) = withContext(Dispatchers.IO) {
+        val saved = offlineRows(rows)
+        val content = contentHash(saved)
+        if (savedHistory[key] != content) runCatching {
+            writeOffline(key, saved)
+            if (_archiveEnabled.value) archive.record(key, rows.filterNot { it.streaming })
+            savedHistory[key] = content
+        }.onFailure { Log.w("GenericAgents", "Offline copy of $key not saved", it) }
+    }
+    /** Queue and read-receipt for a conversation the user just opened. */
+    private suspend fun afterOpen(session: AgentSessionUi, latestItemId: String?) {
+        if (session.capabilities.contains("NativeQueue")) fetchQueue(session)
+        if (latestItemId == null || _selected.value != session.key) return
+        runCatching {
+            signalR.agentCall("sessions.markSeen",mapOf(
+                "session" to mapOf("provider" to session.provider, "id" to session.id),
+                "item" to latestItemId, "clientId" to clientId))
+        }.onSuccess {
+            _sessions.value = _sessions.value.map { item ->
+                // Marked unread again while this was on its way: that wins.
+                if (item.key == session.key && item.key !in markedUnread) item.copy(unread = false) else item
+            }
+        }.onFailure {Log.d("GenericAgents","MarkSeen not supported: ${it.message}")}
     }
     /** One true provider-owned history page at a time. The cursor is opaque;
      * it is never synthesized from timestamps, turns or browser DOM. */
-    suspend fun loadOlderHistory() = historyLoadMutex.withLock {
+    suspend fun loadOlderHistory() = withContext(Dispatchers.IO) { historyLoadMutex.withLock {
         val key = _selected.value ?: return@withLock
         if (!signalR.hubAuthenticated.value) return@withLock
         val session = _sessions.value.firstOrNull { it.key == key } ?: return@withLock
@@ -1072,43 +1337,32 @@ class GenericAgentClient(
         try {
             val page = signalR.agentCall("sessions.history", mapOf(
                 "session" to mapOf("provider" to session.provider, "id" to session.id),
-                "before" to cursor, "limit" to 100
+                "before" to cursor, "limit" to if (session.kind == "t3/thread") NATIVE_PAGE_ROWS else 100
             )).asJsonObject
-            val olderRows = page.array("items")?.mapNotNull { element ->
-                val row = element.asObjectOrNull() ?: return@mapNotNull null
-                val id = row.str("id") ?: return@mapNotNull null
-                AgentHistoryUi(id, row.str("kind") ?: "Notice", historyContent(row),
-                    row.str("completeness") != "Full",
-                    row.get("revision")?.let { runCatching { it.asLong }.getOrNull() } ?: 1L,
-                    row.flag("streaming"), row.str("at"))
-            }.orEmpty()
-            // Preserve provider ordering while deduplicating by stable source ID.
+            val olderRows = page.array("items")?.mapNotNull(::parseHistoryRow).orEmpty().distinctBy { it.id }
             val merged = synchronized(historyCache) {
-                val byId = linkedMapOf<String,AgentHistoryUi>()
-                (olderRows + historyCache[key].orEmpty()).forEach { row ->
-                    val existing=byId[row.id]
-                    if(existing==null || existing.revision<=row.revision) byId[row.id]=row
-                }
-                byId.values.toList().takeLast(500).also { historyCache[key] = it }
+                // A latest page that arrived meanwhile restarted paging; this page no longer connects.
+                if (historyOlderCursors[key] != cursor) return@withLock
+                // A provider repeating the same cursor must not create an infinite
+                // 'Load earlier' button that keeps fetching the same page.
+                historyOlderCursors[key] = page.str("older")?.takeIf { it != cursor }
+                mergeEarlier(historyCache[key].orEmpty(), olderRows).also { historyCache[key] = it }
             }
-            // A provider repeating the same cursor must not create an infinite
-            // 'Load earlier' button that keeps fetching the same page.
-            historyOlderCursors[key] = page.str("older")?.takeIf { it != cursor }
-            saveHistory()
-            if (_archiveEnabled.value) runCatching { archive.record(key,merged) }
-                .onFailure { Log.w("GenericAgents","Older history archive write failed",it) }
-            if (_selected.value == key) {
+            val archived = if (session.kind == "t3/thread") emptyList() else archived(key)
+            ifOpen(key) {
                 _olderHistoryCursor.value = historyOlderCursors[key]
-                _history.value = if(_archiveEnabled.value)
-                    runCatching {archive.read(key,500)}.getOrDefault(merged) else merged
-                _historyNotice.value = page.str("warning") ?: if (!page.flag("complete"))
-                    "History is partial; older pages may still be available." else null
+                _history.value = shownHistory(key, archived)
+                _historyNotice.value = page.str("warning")
             }
+            keepOffline(key, merged)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch(e:Exception) {
-            if(_selected.value==key) _historyNotice.value =
-                "Older history unavailable; retained loaded messages: ${e.message}"
+            ifOpen(key) {
+                _historyNotice.value = "Older history unavailable; retained loaded messages: ${e.message}"
+            }
         }
-    }
+    } }
 
     fun enqueueSession(session: AgentSessionUi, text: String,
                        deliveryMode: String = "WhenIdle", maxActiveWorkers: Int? = null,
@@ -1563,9 +1817,48 @@ class GenericAgentClient(
                 caffy?.get("beginAt")?.takeUnless { it.isJsonNull }?.let { runCatching { it.asLong }.getOrNull() }
             )
             verifiedNativeCaffy[session.key] = state
-            _sessions.value = _sessions.value.map { if (it.key == session.key) withVerifiedCaffy(it) else it }
+            _sessions.value = _sessions.value.map { if (it.key == session.key) withLocalState(it) else it }
         }
         return status
+    }
+
+    /** Reflect a confirmed native placement change at once; the next catalog refresh corrects it. */
+    fun applyNativeControl(key: String, command: String, options: Map<String, Any?>) {
+        if (command == "mark_unread") markedUnread.add(key)
+        if (command == "archive" || command == "delete") {
+            _sessions.value = _sessions.value.filterNot { it.key == key }
+            return
+        }
+        _sessions.value = _sessions.value.map { s ->
+            if (s.key != key) s else when (command) {
+                // Same side effects as T3: settling also unpins and wakes, pinning also un-settles and wakes.
+                "pin" -> s.copy(pinned = true, settled = false, visibilitySnoozedUntil = null)
+                "unpin" -> s.copy(pinned = false)
+                "settle" -> s.copy(settled = true, pinned = false, visibilitySnoozedUntil = null)
+                "unsettle" -> s.copy(settled = false)
+                "snooze" -> s.copy(visibilitySnoozedUntil = options["until"] as? Long)
+                "unsnooze" -> s.copy(visibilitySnoozedUntil = null)
+                "mark_unread" -> s.copy(unread = true)
+                "rename" -> s.copy(title = options["value"] as? String ?: s.title)
+                else -> s
+            }
+        }
+    }
+
+    /** Answer an agent's pending question; [answers] is question ID to chosen value(s) or typed text.
+     * Accepted or not, the messages are read again from the latest page: polls don't refresh earlier
+     * pages, so an old question would keep its outdated card. */
+    suspend fun answerQuestion(session: AgentSessionUi, requestId: String, answers: Map<String, Any>) {
+        try {
+            val receipt = sessionAction(session, "Control", mapOf("command" to "answer_question",
+                "options" to mapOf("requestId" to requestId, "answers" to answers)),
+                timeoutSeconds = 60L, refreshAfter = false)
+            check(receipt == "Delivered") { "The PC didn't confirm the answer. Check whether the question is still open." }
+        } finally {
+            synchronized(historyCache) { historyOlderCursors.remove(session.key) }
+            ifOpen(session.key) { _olderHistoryCursor.value = null }
+            scope.launch { select(session.key, reload = true, fresh = true) }
+        }
     }
 
     /** Native control with a returned payload (guest URL or newly created thread). */

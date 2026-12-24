@@ -42,7 +42,7 @@ class AgentHistoryArchive(context: Context) :
         try {
             val stamp=System.currentTimeMillis()
             for ((position,item) in page.withIndex()) {
-                if(item.id.length !in 1..256 || item.text.length > 1_000_000) continue
+                if(item.id.length !in 1..1024 || item.text.length > 1_000_000) continue
                 // Preserve newer streamed revisions already in the archive.
                 db.execSQL("""
                     INSERT INTO history (session,item_id,revision,kind,body,partial,position,updated_at)

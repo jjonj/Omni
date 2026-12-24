@@ -1486,14 +1486,10 @@ class SignalRClient(
             }
         }, java.lang.Boolean::class.java)
 
-        hubConnection?.on("AgentEvent", { payload: Any ->
-            try {
-                val event = com.google.gson.JsonParser.parseString(gson.toJson(payload)).asJsonObject
-                agentEvents.tryEmit(event)
-            } catch (error: Exception) {
-                Log.w("SignalRClient","Invalid provider event",error)
-            }
-        }, Any::class.java)
+        hubConnection?.on("AgentEvent", { event: com.google.gson.JsonElement ->
+            if (event.isJsonObject) agentEvents.tryEmit(event.asJsonObject)
+            else Log.w("SignalRClient", "Invalid provider event")
+        }, com.google.gson.JsonElement::class.java)
 
         hubConnection?.on("ReceiveT3Result", { payload: String ->
             runCatching {
@@ -1960,10 +1956,10 @@ class SignalRClient(
                 conn.connectionState == com.microsoft.signalr.HubConnectionState.CONNECTED) {
                 "OmniHub authentication lost before TaskBoard write"
             }
-            val raw = conn.invoke(Any::class.java, "AgentCall", method, params)
+            // Read straight into JSON: going through Any wrote and parsed every reply twice.
+            conn.invoke(com.google.gson.JsonElement::class.java, "AgentCall", method, params)
                 .timeout(timeoutSeconds, TimeUnit.SECONDS)
                 .blockingGet()
-                com.google.gson.JsonParser.parseString(gson.toJson(raw))
             }
             if (create) {
                 val response = runCatching { result.asJsonObject }.getOrNull()

@@ -27,7 +27,12 @@ android {
         }
     }
 
+    // Lint would otherwise run on every non-debuggable build and trip over the generated assets.
+    lint { checkReleaseBuilds = false }
     buildTypes {
+        // The build that goes on the phone. Android runs a debuggable app without most of its
+        // optimizations, which makes every Compose screen several times slower.
+        debug { isDebuggable = false }
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

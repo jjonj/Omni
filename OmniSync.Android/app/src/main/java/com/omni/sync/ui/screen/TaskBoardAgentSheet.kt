@@ -12,7 +12,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.omni.sync.data.repository.AgentSessionUi
-import com.omni.sync.data.repository.GenericAgentClient
 import com.omni.sync.data.repository.SignalRClient
 import com.omni.sync.data.taskboard.TaskBoardTask
 import com.omni.sync.data.taskboard.TaskBoardPhoneClient
@@ -34,7 +33,7 @@ internal fun TaskBoardAgentSheet(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
-    val client = remember(signalR) { GenericAgentClient(context, signalR) }
+    val client = signalR.genericAgents
     val uuid = remember(task.claimedBy) {
         val claim = task.claimedBy.orEmpty()
         val raw = claim.removePrefix("t3-browser:").removePrefix("t3:")
