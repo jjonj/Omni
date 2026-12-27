@@ -30,7 +30,7 @@ import com.omni.sync.ui.screen.PdfViewerScreen
 import com.omni.sync.ui.theme.OmniSyncTheme
 import com.omni.sync.viewmodel.AppScreen
 import com.omni.sync.viewmodel.MainViewModel
-import com.omni.sync.ui.screen.FilesScreen
+import com.omni.sync.ui.screen.FilesHomeScreen
 import com.omni.sync.viewmodel.FilesViewModel
 import com.omni.sync.viewmodel.BrowserViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -594,7 +594,7 @@ class MainActivity : ComponentActivity() {
                 signalRClient = signalRClient, 
                 mainViewModel = mainViewModel
             )
-            AppScreen.FILES -> FilesScreen(
+            AppScreen.FILES -> FilesHomeScreen(
                 filesViewModel = filesViewModel,
                 parentPadding = paddingValues
             )

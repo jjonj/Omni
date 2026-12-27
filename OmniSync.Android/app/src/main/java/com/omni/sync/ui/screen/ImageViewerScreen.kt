@@ -115,7 +115,8 @@ fun ImageViewerScreen(
             
             AsyncImage(
                 model = ImageRequest.Builder(context)
-                    .data(url)
+                    // As a File, so names containing # or % open too.
+                    .data(if (url.startsWith("file://")) File(url.removePrefix("file://")) else url)
                     .crossfade(true)
                     .build(),
                 contentDescription = null,

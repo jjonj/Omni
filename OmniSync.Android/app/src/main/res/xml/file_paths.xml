@@ -3,4 +3,6 @@
     <files-path name="my_files" path="/" />
     <external-files-path name="external_files" path="." />
     <cache-path name="decrypted" path="decrypted/" />
+    <!-- Lets the phone tab of the Files screen share or open any file it can read. -->
+    <root-path name="root" path="." />
 </paths>

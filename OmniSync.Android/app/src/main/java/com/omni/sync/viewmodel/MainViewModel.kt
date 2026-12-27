@@ -248,7 +248,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _lastFilesScreen = MutableStateFlow(AppScreen.FILES)
     val lastFilesScreen: StateFlow<AppScreen> = _lastFilesScreen
 
+    /** Which tab the Files screen shows: this phone's storage or the PC's. */
+    private val _filesOnPhone = MutableStateFlow(false)
+    val filesOnPhone: StateFlow<Boolean> = _filesOnPhone
+    fun showPhoneFiles(onPhone: Boolean) { _filesOnPhone.value = onPhone }
+
+    /** These paths are always on the PC, so opening one also switches the Files screen to it. */
     fun setPendingNavigationPath(path: String?) {
+        if (path != null) _filesOnPhone.value = false
         _pendingNavigationPath.value = path
     }
 
@@ -420,13 +427,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun handleOpenFolder(remotePath: String) {
-        _pendingNavigationPath.value = remotePath
+        setPendingNavigationPath(remotePath)
         navigateTo(AppScreen.FILES)
     }
 
     fun openEditor(remotePath: String) {
         // Assume it's a text file
-        _pendingNavigationPath.value = remotePath
+        setPendingNavigationPath(remotePath)
         navigateTo(AppScreen.EDITOR)
     }
 
