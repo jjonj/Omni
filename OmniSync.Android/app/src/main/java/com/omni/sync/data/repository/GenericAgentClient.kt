@@ -988,6 +988,40 @@ class GenericAgentClient(
     /** When true, the catalog also loads settled/snoozed native threads (off by default: there are hundreds). */
     @Volatile var includeSettled = false
 
+    private val _settledChildren = MutableStateFlow<List<AgentSessionUi>>(emptyList())
+    /** Settled subagents of native threads, so the list can offer them under their parent.
+     * Kept apart from [sessions], which leaves settled threads out. */
+    val settledChildren: StateFlow<List<AgentSessionUi>> = _settledChildren
+    @Volatile private var settledChildrenAt = 0L
+
+    /** Reload [settledChildren]; waits so it runs at most every 30s. Cancel and call again freely. */
+    suspend fun refreshSettledChildren() = withContext(Dispatchers.IO) {
+        delay((settledChildrenAt + 30_000L - System.currentTimeMillis()).coerceIn(1_000L, 30_000L))
+        try {
+            val found = LinkedHashMap<String, AgentSessionUi>()
+            var cursor: String? = null
+            for (pageIndex in 0 until 20) {
+                val params = mutableMapOf<String, Any>("clientId" to clientId, "limit" to 500,
+                    "kinds" to listOf("t3/thread"), "includeSettled" to true)
+                cursor?.let { params["page"] = it }
+                val page = signalR.agentCall("sessions.list", params).asJsonObject
+                page.array("items")?.forEach { item ->
+                    val s = item.asObjectOrNull()?.let { parseSession(it) } ?: return@forEach
+                    if (s.settled && s.parentId != null) found[s.key] = s
+                }
+                val next = page.str("next")
+                if (next.isNullOrBlank() || next == cursor) break
+                cursor = next
+            }
+            _settledChildren.value = found.values.sortedByDescending { it.sortAt ?: it.createdAt ?: 0L }
+            settledChildrenAt = System.currentTimeMillis()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.d("GenericAgents", "Settled subagents not loaded", e)
+        }
+    }
+
     /** Refresh for a pushed event: a burst shares the one refresh that hasn't started yet. */
     private suspend fun queueRefresh() {
         if (refreshQueued.compareAndSet(false, true)) refresh()
@@ -1825,6 +1859,8 @@ class GenericAgentClient(
     /** Reflect a confirmed native placement change at once; the next catalog refresh corrects it. */
     fun applyNativeControl(key: String, command: String, options: Map<String, Any?>) {
         if (command == "mark_unread") markedUnread.add(key)
+        if (command == "archive" || command == "delete" || command == "unsettle")
+            _settledChildren.value = _settledChildren.value.filterNot { it.key == key }
         if (command == "archive" || command == "delete") {
             _sessions.value = _sessions.value.filterNot { it.key == key }
             return

@@ -138,7 +138,9 @@ private data class SessionCreatePreview(
 )
 
 /** One rendered list row: depth 1 = subagent nested under the previous top-level row.
- *  Top-level rows carry their visible subagent counts for the expand chip. */
+ *  Top-level rows carry their visible subagent counts for the expand chip.
+ *  [settledCount] is set on the row that shows the settled subagents' toggle: the parent itself
+ *  when it has no others, else its last unsettled subagent. [settledKey] is that toggle's key. */
 private data class SessionRow(
     val session: AgentSessionUi,
     val depth: Int,
@@ -146,6 +148,9 @@ private data class SessionRow(
     val childWorking: Int = 0,
     val expanded: Boolean = false,
     val prevTop: AgentSessionUi? = null,
+    val settledCount: Int = 0,
+    val settledKey: String = "",
+    val settledExpanded: Boolean = false,
 )
 
 private data class PrepfileStatusUi(
@@ -1026,8 +1031,17 @@ fun OmniAiModesScreen(
     // Subagents nest under their visible parent instead of sitting on even footing.
     // Collapsed by default; auto-expanded while a subagent works or needs attention,
     // unless the user toggled it. Subagents whose parent isn't listed stay top-level.
+    // Settled subagents have their own toggle and only open when tapped.
     var expandedParents by remember { mutableStateOf(mapOf<String, Boolean>()) }
-    val sessionRows = remember(visibleSessions, expandedParents) {
+    val settledChildren by client.settledChildren.collectAsState()
+    val sessionRows = remember(visibleSessions, sessions, settledChildren, expandedParents,
+        sessionFilter, showWorkers, viewRevision) {
+        val active = sessions.filterNot { it.settled }.mapTo(HashSet()) { it.key }
+        val settled = if (!showWorkers || sessionFilter in setOf("Hidden", "Snoozed", "Settled")) emptyMap()
+            else (sessions.filter { it.settled && it.kind == "t3/thread" } + settledChildren)
+                .distinctBy { it.key }
+                .filter { it.parentId != null && it.parentId != it.id && it.key !in active && !isHidden(it) }
+                .groupBy { it.parentId!! }
         val ids = visibleSessions.mapTo(HashSet()) { it.id }
         val nested = { s: AgentSessionUi -> s.parentId != null && s.parentId != s.id && s.parentId in ids }
         val children = visibleSessions.filter(nested).groupBy { it.parentId!! }
@@ -1038,13 +1052,28 @@ fun OmniAiModesScreen(
             val kids = children[s.id].orEmpty()
             val busy = kids.any { it.isRunning() || it.needsAttention() }
             val expanded = kids.isNotEmpty() && (expandedParents[s.key] ?: busy)
-            rows += SessionRow(s, 0, kids.size, kids.count { it.isRunning() }, expanded, prevTop)
-            if (expanded) kids.forEach { rows += SessionRow(it, 1) }
+            val done = settled[s.id].orEmpty()
+            val settledKey = "settled:${s.key}"
+            val showDone = done.isNotEmpty() && expandedParents[settledKey] == true
+            rows += SessionRow(s, 0, kids.size, kids.count { it.isRunning() }, expanded, prevTop,
+                if (kids.isEmpty()) done.size else 0, settledKey, showDone)
+            if (expanded) kids.forEachIndexed { i, kid ->
+                rows += SessionRow(kid, 1, settledCount = if (i == kids.lastIndex) done.size else 0,
+                    settledKey = settledKey, settledExpanded = showDone)
+            }
+            if (showDone && (kids.isEmpty() || expanded)) done.forEach { rows += SessionRow(it, 1) }
             prevTop = s
         }
         rows
     }
     val nativeList = listProvider == "t3" && threadKind == "t3/thread"
+    // A subagent leaving the list has usually just been settled: look again when that happens.
+    val activeChildren = remember(sessions) {
+        sessions.filter { it.parentId != null && !it.settled }.mapTo(HashSet()) { it.key }
+    }
+    LaunchedEffect(online, nativeList, listMode, activeChildren) {
+        if (online && nativeList && listMode) client.refreshSettledChildren()
+    }
 
     // Opened from a notification or Home card, with a session ID or full key. Native threads open
     // even when they aren't in the list (settled ones aren't); others wait for the list.
@@ -2510,6 +2539,14 @@ fun OmniAiModesScreen(
                                     .padding(horizontal = 7.dp, vertical = 2.dp),
                                 color = if (row.childWorking > 0) p.accent else p.muted,
                                 fontSize = 10.sp, maxLines = 1)
+                            else if (row.depth == 0 && row.settledCount > 0) Text(
+                                (if (row.settledExpanded) "▾ " else "▸ ") + row.settledCount +
+                                    (if (row.settledCount == 1) " subagent" else " subagents") + " · settled",
+                                Modifier.padding(horizontal = 4.dp).clip(RoundedCornerShape(8.dp))
+                                    .background(p.raised)
+                                    .clickable { expandedParents = expandedParents + (row.settledKey to !row.settledExpanded) }
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                                color = p.muted, fontSize = 10.sp, maxLines = 1)
                         }
                         Column(Modifier.padding(start = if (row.depth > 0) 22.dp else 0.dp)
                             .alpha(if (row.depth > 0) 0.88f else 1f),
@@ -2669,6 +2706,12 @@ fun OmniAiModesScreen(
                                     modifier = Modifier.size(18.dp))
                             }
                         }
+                        if (row.depth > 0 && row.settledCount > 0) Text(
+                            (if (row.settledExpanded) "▾ " else "▸ ") + "${row.settledCount} settled",
+                            Modifier.clip(RoundedCornerShape(8.dp))
+                                .clickable { expandedParents = expandedParents + (row.settledKey to !row.settledExpanded) }
+                                .padding(horizontal = 11.dp, vertical = 7.dp),
+                            color = p.muted, fontSize = 11.sp, maxLines = 1)
                         }
                     }
                     // Settled native threads stay out of the list until asked for.
