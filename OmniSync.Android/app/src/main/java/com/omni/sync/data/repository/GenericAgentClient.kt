@@ -78,8 +78,14 @@ data class AgentProviderUi(
     /** Provider UTC timestamp, needed to prove native user-message reconciliation. */
     val sourceAt: String? = null,
     /** Set while the agent is waiting for the user to answer; null once answered. */
-    val question: AgentQuestionUi? = null
+    val question: AgentQuestionUi? = null,
+    /** Set while the agent is stopped on a permission prompt; null once answered. */
+    val approval: AgentApprovalUi? = null
 )
+/** A permission prompt: [title] is the kind of action, [detail] the exact file or command. */
+@Immutable data class AgentApprovalUi(val requestId: String, val title: String, val detail: String,
+    val reason: String, val options: List<AgentApprovalOptionUi>)
+@Immutable data class AgentApprovalOptionUi(val decision: String, val label: String, val warning: String)
 /** [needsAnswer]: the reply is sent as a message, so it can't be left entirely empty. */
 @Immutable data class AgentQuestionUi(val requestId: String, val questions: List<AgentQuestionItemUi>,
     val needsAnswer: Boolean = false)
@@ -665,7 +671,18 @@ class GenericAgentClient(
             row.get("revision")?.let { runCatching { it.asLong }.getOrNull() } ?: 1L,
             row.flag("streaming"), row.str("at"),
             row.array("parts")?.mapNotNull { it.asObjectOrNull() }
-                ?.firstOrNull { it.str("type") == "question" }?.let(::parseQuestion))
+                ?.firstOrNull { it.str("type") == "question" }?.let(::parseQuestion),
+            approval = row.array("parts")?.mapNotNull { it.asObjectOrNull() }
+                ?.firstOrNull { it.str("type") == "approval" }?.let(::parseApproval))
+    }
+    private fun parseApproval(part: JsonObject): AgentApprovalUi? {
+        val options = part.array("options")?.mapNotNull { raw ->
+            val o = raw.asObjectOrNull() ?: return@mapNotNull null
+            AgentApprovalOptionUi(o.str("decision") ?: return@mapNotNull null,
+                o.str("label") ?: return@mapNotNull null, o.str("warning").orEmpty())
+        }.orEmpty()
+        return AgentApprovalUi(part.str("requestId") ?: return null, part.str("title") ?: "Use a tool",
+            part.str("detail").orEmpty(), part.str("reason").orEmpty(), options)
     }
     private fun parseQuestion(part: JsonObject): AgentQuestionUi? {
         val requestId = part.str("requestId") ?: return null
@@ -1884,10 +1901,16 @@ class GenericAgentClient(
     /** Answer an agent's pending question; [answers] is question ID to chosen value(s) or typed text.
      * Accepted or not, the messages are read again from the latest page: polls don't refresh earlier
      * pages, so an old question would keep its outdated card. */
-    suspend fun answerQuestion(session: AgentSessionUi, requestId: String, answers: Map<String, Any>) {
+    suspend fun answerQuestion(session: AgentSessionUi, requestId: String, answers: Map<String, Any>) =
+        answerPrompt(session, "answer_question", mapOf("requestId" to requestId, "answers" to answers))
+
+    /** Answer a permission prompt; [decision] is one of the prompt's own options. */
+    suspend fun answerApproval(session: AgentSessionUi, requestId: String, decision: String) =
+        answerPrompt(session, "answer_approval", mapOf("requestId" to requestId, "decision" to decision))
+
+    private suspend fun answerPrompt(session: AgentSessionUi, command: String, options: Map<String, Any>) {
         try {
-            val receipt = sessionAction(session, "Control", mapOf("command" to "answer_question",
-                "options" to mapOf("requestId" to requestId, "answers" to answers)),
+            val receipt = sessionAction(session, "Control", mapOf("command" to command, "options" to options),
                 timeoutSeconds = 60L, refreshAfter = false)
             check(receipt == "Delivered") { "The PC didn't confirm the answer. Check whether the question is still open." }
         } finally {

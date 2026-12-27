@@ -454,6 +454,8 @@ fun OmniAiModesScreen(
     var rowControlBusy by remember { mutableStateOf(false) }
     var rowActionPage by remember { mutableStateOf("Session") }
     var closeConfirmation by remember { mutableStateOf<AgentSessionUi?>(null) }
+    /** Thread and the permission mode to switch it to, waiting for a confirming tap. */
+    var modeConfirmation by remember { mutableStateOf<Pair<AgentSessionUi, String>?>(null) }
     var nativeConfirmation by remember { mutableStateOf<Pair<AgentSessionUi, String>?>(null) }
     var message by rememberSaveable { mutableStateOf("") }
     var deliveryMode by rememberSaveable { mutableStateOf("WhenIdle") }
@@ -2174,6 +2176,7 @@ fun OmniAiModesScreen(
                                     !online -> "offline · cached"
                                     historyLoading && unloaded -> "opening on PC…"
                                     unloaded -> "not loaded · tap to load"
+                                    history.any { it.approval != null } -> "needs your permission"
                                     selected.needsAttention() -> selected.attentionLabel()
                                     selected.isRunning() -> null // the working pill says it
                                     else -> selected.activity.lowercase()
@@ -2768,6 +2771,8 @@ fun OmniAiModesScreen(
                             !staleMetadata && (item.text.isNotBlank() || item.streaming)
                     } else history
                 }
+                // The agent is stopped until these are answered, so they stay below the newest message.
+                val approvals = conversationHistory.filter { it.approval != null }
                 // When the phone itself last saw new content; complements provider lastActivityAt.
                 var lastContentAt by remember(selectedKey) { mutableLongStateOf(0L) }
                 LaunchedEffect(conversationHistory.lastOrNull()?.id,
@@ -2873,6 +2878,7 @@ fun OmniAiModesScreen(
                         }
                         items(conversationHistory, key = { it.id }) { item ->
                             val question = item.question
+                            if (item.approval != null) return@items
                             if (question != null && selected != null &&
                                 selected.capabilities.contains("RemoteControl")) QuestionCard(question, p, online,
                                 answerSends[question.requestId]) { answers ->
@@ -2906,6 +2912,26 @@ fun OmniAiModesScreen(
                                 },
                                 onCopy = { clipboard.setText(AnnotatedString(item.text)); note = "Copied" })
                         }
+                        items(approvals, key = { "approval:" + it.id }) { item ->
+                            val approval = item.approval ?: return@items
+                            val id = approval.requestId
+                            ApprovalCard(approval, p, online && selected?.capabilities?.contains("RemoteControl") == true,
+                                answerSends[id], onFullAccess = {
+                                    selected?.let { modeConfirmation = it to "full-access" }
+                                }) { decision ->
+                                val session = selected ?: return@ApprovalCard
+                                answerSends[id] = AnswerSend()
+                                scope.launch {
+                                    answerSends[id] = try {
+                                        client.answerApproval(session, id, decision)
+                                        AnswerSend(sent = true)
+                                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                                    catch (e: Exception) {
+                                        AnswerSend(error = e.message ?: "The PC didn't confirm the answer")
+                                    }
+                                }
+                            }
+                        }
                     }
                     // Floating status pill: what it's doing, how long, and Stop — only while relevant.
                     val attentionNow = selected?.needsAttention() == true && !running
@@ -2930,9 +2956,14 @@ fun OmniAiModesScreen(
                         } else if (attentionNow) {
                             Icon(Icons.Default.PriorityHigh, null, tint = p.amber, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(selected?.attentionLabel() ?: "Needs you", Modifier.weight(1f, fill = false),
+                            Text(if (approvals.isNotEmpty()) "Needs your permission"
+                                else selected?.attentionLabel() ?: "Needs you", Modifier.weight(1f, fill = false),
                                 color = p.text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            OmniButton(onClick = { humanInbox = true },
+                            if (approvals.isNotEmpty()) OmniButton(onClick = {
+                                followingLatest = true
+                                scope.launch { scroll.animateScrollToItem((scroll.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) }
+                            }, variant = OmniButtonVariant.Ghost) { Text("Review", fontSize = 12.sp) }
+                            else OmniButton(onClick = { humanInbox = true },
                                 variant = OmniButtonVariant.Ghost) { Text("Inbox", fontSize = 12.sp) }
                         }
                         if (queued > 0) {
@@ -3225,6 +3256,17 @@ fun OmniAiModesScreen(
                             else performRowControl(target, "rename", mapOf("value" to renameText.trim()))
                         },
                             variant = OmniButtonVariant.Ghost) { Text("Rename") }
+                    }
+                    field("runtimeMode")?.let { current ->
+                        Text("Permissions", color = p.muted, style = MaterialTheme.typography.labelMedium)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            permissionModes.forEach { (mode, label) ->
+                                FilterChip(mode == current, enabled = !rowControlBusy, onClick = {
+                                    if (mode != current) modeConfirmation = target to mode
+                                }, label = { Text(label) })
+                            }
+                        }
                     }
                     if (details != null && field("regeneratingTitle") != "true")
                         SheetAction("Regenerate title", p) { performRowControl(target, "regenerate_title") }
@@ -3888,6 +3930,21 @@ fun OmniAiModesScreen(
             }
         }
     }
+    modeConfirmation?.let { (target, mode) ->
+        val label = permissionModes.toMap()[mode] ?: mode
+        AlertDialog(onDismissRequest = { modeConfirmation = null },
+            title = { Text(if (mode == "full-access") "Give this thread full access?" else "Switch to $label?") },
+            text = { Text((if (mode == "full-access")
+                "The agent can run commands and change files without asking you. " else "") +
+                "If it's in the middle of a turn, that turn is stopped and the thread then continues in the new mode.") },
+            confirmButton = { OmniButton(enabled = online && !rowControlBusy, onClick = {
+                modeConfirmation = null
+                note = "Switching to $label…"
+                performRowControl(target, "set_runtime_mode", mapOf("value" to mode, "restartTurn" to true))
+            }, variant = OmniButtonVariant.Primary) { Text("Switch") } },
+            dismissButton = { OmniButton(onClick = { modeConfirmation = null },
+                variant = OmniButtonVariant.Ghost) { Text("Cancel") } })
+    }
     nativeConfirmation?.let { (target, command) ->
         AlertDialog(onDismissRequest = { nativeConfirmation = null },
             title = { Text(when (command) {
@@ -4534,6 +4591,7 @@ fun OmniAiModesScreen(
 private fun nativeNoteLabel(kind: String): String? = when (kind) {
     "error" -> "Error"
     "user_input_request" -> "Question"
+    "approval_request" -> "Permission"
     "run_interrupt_result" -> "Stopped"
     else -> null
 }
@@ -4557,6 +4615,7 @@ private fun nativeControlNote(command: String): String = when (command) {
     "archive" -> "Thread archived"
     "delete" -> "Thread deleted"
     "mark_unread" -> "Marked unread"
+    "set_runtime_mode" -> "Permission mode changed"
     else -> command.replace('_', ' ').replaceFirstChar { it.uppercase() } + " done"
 }
 
@@ -4650,6 +4709,53 @@ private class AnswerSend(val sent: Boolean = false, val error: String? = null)
                 modifier = Modifier.fillMaxWidth(), variant = OmniButtonVariant.Primary) {
                 Text(when { sent -> "Answer sent"; sending -> "Sending…"; !online -> "Offline"; else -> "Send answer" })
             }
+        }
+    }
+}
+
+/** T3's permission modes, strictest first, with the desktop's names. */
+private val permissionModes = listOf("approval-required" to "Supervised",
+    "auto-accept-edits" to "Auto-accept edits", "auto" to "Auto", "full-access" to "Full access")
+
+/** A permission prompt the agent is stopped on: what it wants to do, and the answers it accepts. */
+@Composable private fun ApprovalCard(
+    request: AgentApprovalUi, p: AiPalette, enabled: Boolean, send: AnswerSend?,
+    onFullAccess: () -> Unit, onDecide: (String) -> Unit
+) {
+    val sent = send?.sent == true
+    val sending = send != null && !sent && send.error == null
+    val ready = enabled && !sending && !sent
+    val main = request.options.filter { it.decision == "accept" || it.decision == "decline" }
+    OmniCard(Modifier.fillMaxWidth(), glow = true) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Needs your permission", color = p.accent, style = MaterialTheme.typography.labelMedium)
+            Text(request.title, color = p.text, style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold)
+            if (request.detail.isNotBlank()) SelectionContainer {
+                Text(request.detail, color = p.text, fontSize = 12.sp, fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp)
+                        .background(p.raised, RoundedCornerShape(8.dp))
+                        .verticalScroll(rememberScrollState()).padding(10.dp))
+            }
+            if (request.reason.isNotBlank()) Text(request.reason, color = p.muted, fontSize = 12.sp)
+            request.options.filter { it.warning.isNotBlank() }.forEach {
+                Text(it.label + ": " + it.warning, color = p.amber, fontSize = 12.sp)
+            }
+            send?.error?.let { Text(it, color = OmniColors.Bad, fontSize = 12.sp) }
+            if (sent || sending) Text(if (sent) "Answer sent" else "Sending…", color = p.muted, fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                main.sortedBy { it.decision != "accept" }.forEach { option ->
+                    OmniButton(onClick = { onDecide(option.decision) }, enabled = ready, modifier = Modifier.weight(1f),
+                        variant = if (option.decision == "accept") OmniButtonVariant.Primary
+                            else OmniButtonVariant.Ghost) { Text(option.label) }
+                }
+            }
+            (request.options - main.toSet()).filter { it.decision != "cancel" }.forEach { option ->
+                OmniButton(onClick = { onDecide(option.decision) }, enabled = ready,
+                    modifier = Modifier.fillMaxWidth(), variant = OmniButtonVariant.Ghost) { Text(option.label) }
+            }
+            OmniButton(onClick = onFullAccess, enabled = ready, modifier = Modifier.fillMaxWidth(),
+                variant = OmniButtonVariant.Ghost) { Text("Give full access, don't ask again") }
         }
     }
 }
