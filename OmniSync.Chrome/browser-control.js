@@ -559,7 +559,9 @@
           const work = await request("/poll");
           if (!work) continue;
           let result;
-          try { result = await execute(work); }
+          // A frozen page may never answer. Give up at the deadline so one stuck tab cannot block every later command.
+          const expired = delay(Math.max(0, work.deadline - Date.now())).then(() => { throw new Error("The tab did not respond in time. The action may still have run."); });
+          try { result = await Promise.race([execute(work), expired]); }
           catch (err) { result = { error: String(err.message || err).slice(0, 240) }; }
           await request("/result", { id: work.id, result });
         } catch { await delay(3000); }
