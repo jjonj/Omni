@@ -1,3 +1,4 @@
+import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.time.Instant
 
@@ -5,6 +6,16 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+// Agents often build this folder at the same time. Two builds writing the same APK and update
+// metadata publish a mismatched pair the phone rejects, so later builds wait for the running one.
+// The OS drops the lock if a build dies. The version is picked after waiting, so it always goes up.
+val buildLockFile = RandomAccessFile(File(gradle.gradleUserHomeDir, "omnisync-android-build.lock"), "rw")
+gradle.buildFinished { buildLockFile.close() }
+if (buildLockFile.channel.tryLock() == null) {
+    println("Another OmniSync Android build is running; waiting for it to finish...")
+    buildLockFile.channel.lock()
 }
 
 val updateVersionCode = (System.currentTimeMillis() / 1_000L).toInt()

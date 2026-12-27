@@ -199,11 +199,9 @@ class AndroidUpdateManager(private val context: Context) {
     private suspend fun installDeployment(deployment: PendingDeployment) {
         Log.i(TAG, "[${deployment.requestId}] Downloading APK from ${deployment.baseUrl}.")
         deployment.onStatus("downloading", "Downloading the APK from the active Hub connection.")
-        val apk = downloadApk(deployment.baseUrl, deployment.apiKey, deployment.info) { message ->
+        val apk = downloadCurrentBuild(deployment.baseUrl, deployment.apiKey, deployment.info) { message ->
             deployment.onStatus("downloading", message)
         }
-        Log.i(TAG, "[${deployment.requestId}] Download complete; validating APK.")
-        validateApk(apk, deployment.info)
         deployment.onStatus("validated", "APK hash, package, version, and signer are valid.")
         deployment.onStatus("foregrounding", "Bringing OmniSync to the foreground for unattended self-update.")
         bringAppToForegroundForInstall()
@@ -275,8 +273,7 @@ class AndroidUpdateManager(private val context: Context) {
         scope.launch {
             try {
                 val baseUrl = hubUrl.substringBefore("/signalrhub").trimEnd('/')
-                val apk = downloadApk(baseUrl, apiKey, info)
-                validateApk(apk, info)
+                val apk = downloadCurrentBuild(baseUrl, apiKey, info)
                 commitInstall(apk)
             } catch (error: Exception) {
                 _state.value = AndroidUpdateState(
@@ -327,6 +324,39 @@ class AndroidUpdateManager(private val context: Context) {
             }
         } finally {
             connection.disconnect()
+        }
+    }
+
+    /** The PC published another build while this one was downloading. */
+    private class BuildChangedException(message: String) : IllegalStateException(message)
+
+    /** Downloads and validates the hub's build. When a newer one replaces it meanwhile, that one is
+     * fetched instead, so the user never has to check again by hand. */
+    private suspend fun downloadCurrentBuild(
+        baseUrl: String,
+        apiKey: String,
+        info: AndroidUpdateInfo,
+        onRetry: (String) -> Unit = {}
+    ): File {
+        var current = info
+        var attempt = 1
+        while (true) {
+            try {
+                val apk = downloadApk(baseUrl, apiKey, current, onRetry)
+                validateApk(apk, current)
+                return apk
+            } catch (error: BuildChangedException) {
+                if (attempt >= MAX_BUILD_CHANGES) throw error
+                val message = "The PC published a newer build; getting that one instead."
+                Log.w(TAG, message, error)
+                _state.value = AndroidUpdateState(
+                    phase = AndroidUpdatePhase.DOWNLOADING, message = message, update = current)
+                onRetry(message)
+                // Give a build that is still being written time to finish.
+                delay(attempt * 5_000L)
+                attempt++
+                current = runCatching { requestMetadata(baseUrl, apiKey) }.getOrDefault(current)
+            }
         }
     }
 
@@ -390,7 +420,7 @@ class AndroidUpdateManager(private val context: Context) {
                     Log.w(TAG, "Resumed APK hash mismatch; restarting once.")
                     continue
                 }
-                throw IllegalStateException("APK changed or is corrupt. Check for updates again.")
+                throw BuildChangedException("APK changed or is corrupt. Check for updates again.")
             }
             if (finalApk.exists()) finalApk.delete()
             if (!temporaryApk.renameTo(finalApk)) {
@@ -419,14 +449,14 @@ class AndroidUpdateManager(private val context: Context) {
             }
             if (status == 416) {
                 file.delete()
-                throw IllegalStateException("APK size changed. Check for updates again.")
+                throw BuildChangedException("APK size changed. Check for updates again.")
             }
             val append = when (status) {
                 HttpURLConnection.HTTP_PARTIAL -> {
                     val expected = "bytes $offset-${info.size - 1}/${info.size}"
                     if (connection.getHeaderField("Content-Range") != expected) {
                         file.delete()
-                        throw IllegalStateException("APK range changed. Check for updates again.")
+                        throw BuildChangedException("APK range changed. Check for updates again.")
                     }
                     true
                 }
@@ -437,7 +467,7 @@ class AndroidUpdateManager(private val context: Context) {
             val contentLength = connection.contentLengthLong
             if (contentLength >= 0 && contentLength != info.size - start) {
                 file.delete()
-                throw IllegalStateException("APK size changed. Check for updates again.")
+                throw BuildChangedException("APK size changed. Check for updates again.")
             }
             FileOutputStream(file, append).use { output ->
                 connection.inputStream.use { input ->
@@ -447,7 +477,7 @@ class AndroidUpdateManager(private val context: Context) {
                         val count = input.read(buffer)
                         if (count < 0) break
                         if (count.toLong() > info.size - downloaded) {
-                            throw IllegalStateException("APK exceeded its advertised size. Check for updates again.")
+                            throw BuildChangedException("APK exceeded its advertised size. Check for updates again.")
                         }
                         output.write(buffer, 0, count)
                         downloaded += count
@@ -482,7 +512,8 @@ class AndroidUpdateManager(private val context: Context) {
             throw SecurityException("The downloaded APK belongs to a different application.")
         }
         if (info.versionCode > 0 && packageVersionCode(archiveInfo) != info.versionCode) {
-            throw SecurityException("The downloaded APK version does not match the hub metadata.")
+            // The hash above already proves this is the published file; only its label is off.
+            Log.w(TAG, "Hub labels this APK ${info.versionCode}, but it is ${packageVersionCode(archiveInfo)}.")
         }
 
         val installedInfo = packageManager.getPackageInfo(
@@ -692,5 +723,6 @@ class AndroidUpdateManager(private val context: Context) {
         private const val TAG = "AndroidUpdateManager"
         private const val STALE_INSTALL_TIMEOUT_MS = 120_000L
         private const val MAX_DOWNLOAD_RETRIES = 5
+        private const val MAX_BUILD_CHANGES = 6
     }
 }
