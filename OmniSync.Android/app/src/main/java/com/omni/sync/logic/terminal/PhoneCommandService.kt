@@ -9,16 +9,21 @@ import android.net.Uri
 import android.view.accessibility.AccessibilityNodeInfo
 import com.omni.sync.data.repository.SignalRClient
 import com.omni.sync.service.OmniAccessibilityService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 data class PhoneCommandEntry(
@@ -27,18 +32,35 @@ data class PhoneCommandEntry(
     val command: String,
     val state: String = "Queued",
     val output: String = "",
-    val exitCode: Int? = null
-)
+    val exitCode: Int? = null,
+    val sentAt: Long = System.currentTimeMillis()
+) {
+    val fromAgent get() = source != "Local"
+    val active get() = state == "Queued" || state == "Running"
+}
 
 /**
  * One app-owned execution queue shared by the local phone UI and commands from OmniHub.
  * Shell commands run as the normal Android app UID, never as ADB/root/system.
+ *
+ * Commands and output can contain file names, so each side keeps only what it needs:
+ * agent output goes to the Hub and is not kept here; output of commands typed on the phone
+ * stays here and is not sent to the Hub. The other side sees just the command's name and status.
  */
 class PhoneCommandService(private val context: Context, private val hub: SignalRClient) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     private val _history = MutableStateFlow<List<PhoneCommandEntry>>(emptyList())
     val history: StateFlow<List<PhoneCommandEntry>> = _history
+    private val jobs = ConcurrentHashMap<String, Job>()
+
+    /** Stops a queued or running command. */
+    fun stop(id: String) { jobs[id]?.cancel() }
+
+    /** Removes one command from the phone's list, or all of them. Unfinished ones stay. */
+    fun clear(id: String? = null) = synchronized(_history) {
+        _history.value = _history.value.filter { it.active || (id != null && it.id != id) }
+    }
 
     private fun update(id: String, transform: (PhoneCommandEntry) -> PhoneCommandEntry) {
         synchronized(_history) {
@@ -46,36 +68,58 @@ class PhoneCommandService(private val context: Context, private val hub: SignalR
         }
     }
 
+    /** The command's first word, e.g. "shell". Anything unlike a plain command name could be a path. */
+    private fun commandName(command: String): String =
+        command.split(Regex("\\s+")).first().takeIf { it.matches(Regex("[A-Za-z-]+")) } ?: "(other)"
+
     fun run(command: String, source: String = "Local", requestId: String = UUID.randomUUID().toString()): String {
         val text = command.trim()
         if (text.isEmpty()) return requestId
+        val local = source == "Local"
         synchronized(_history) {
-            _history.value = (_history.value + PhoneCommandEntry(requestId, source, text)).takeLast(100)
+            _history.value = (_history.value + PhoneCommandEntry(requestId, source, if (local) text else commandName(text))).takeLast(100)
         }
-        scope.launch {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
             mutex.withLock {
                 update(requestId) { it.copy(state = "Running") }
-                hub.reportPhoneCommandStarted(requestId, text, source)
+                hub.reportPhoneCommandStarted(requestId, commandName(text), source)
                 fun emit(chunk: String) {
                     if (chunk.isEmpty()) return
-                    update(requestId) {
-                        it.copy(output = (it.output + chunk).takeLast(64000))
-                    }
-                    chunk.chunked(4000).forEach { part ->
-                        hub.reportPhoneCommandOutput(requestId, part)
+                    if (local) {
+                        // A screenshot is a wall of base64, so the transcript shows a short note.
+                        val shown = if (chunk.startsWith("IMAGE ")) "[screenshot taken]\n" else chunk
+                        update(requestId) { it.copy(output = (it.output + shown).takeLast(64000)) }
+                    } else {
+                        update(requestId) { it.copy(output = "[output sent to agent]\n") }
+                        chunk.chunked(4000).forEach { part -> hub.reportPhoneCommandOutput(requestId, part) }
                     }
                 }
                 val exit = try {
                     execute(text, ::emit)
+                } catch (_: CancellationException) {
+                    if (!local) emit("[STOPPED] Stopped on the phone\n")
+                    STOPPED
                 } catch (error: Exception) {
                     emit("[ERROR] ${error.message ?: error.javaClass.simpleName}\n")
                     -1
                 }
-                update(requestId) { it.copy(state = if (exit == 0) "Completed" else "Failed", exitCode = exit) }
-                hub.reportPhoneCommandCompleted(requestId, exit)
+                finish(requestId, exit)
             }
         }
+        jobs[requestId] = job
+        job.invokeOnCompletion {
+            jobs.remove(requestId)
+            // Stopped while it was still waiting for its turn, so the block above never ran.
+            if (_history.value.any { it.id == requestId && it.active }) finish(requestId, STOPPED)
+        }
+        job.start()
         return requestId
+    }
+
+    private fun finish(id: String, exit: Int) {
+        val state = when (exit) { 0 -> "Completed"; STOPPED -> "Stopped"; else -> "Failed" }
+        update(id) { it.copy(state = state, exitCode = exit) }
+        hub.reportPhoneCommandCompleted(id, exit)
     }
 
     private suspend fun execute(command: String, emit: (String) -> Unit): Int {
@@ -208,7 +252,7 @@ class PhoneCommandService(private val context: Context, private val hub: SignalR
         return 0
     }
 
-    private fun runShell(command: String, emit: (String) -> Unit): Int {
+    private suspend fun runShell(command: String, emit: (String) -> Unit): Int {
         require(command.isNotBlank()) { "Shell command is empty" }
         val process = ProcessBuilder("/system/bin/sh", "-c", command)
             .redirectErrorStream(true).start()
@@ -221,12 +265,22 @@ class PhoneCommandService(private val context: Context, private val hub: SignalR
                 // The process can close stdout when cancelled.
             }
         }.apply { isDaemon = true; start() }
-        val completed = process.waitFor(30, TimeUnit.SECONDS)
+        val completed = try {
+            runInterruptible { process.waitFor(30, TimeUnit.SECONDS) }
+        } catch (stopped: CancellationException) {
+            process.destroyForcibly()
+            throw stopped
+        }
         if (!completed) {
             process.destroyForcibly()
             emit("[TIMEOUT] Command exceeded 30 seconds\n")
         }
         reader.join(1200)
         return if (completed) process.exitValue() else 124
+    }
+
+    private companion object {
+        /** Exit code of a command the user stopped, the same as Ctrl+C in a shell. */
+        const val STOPPED = 130
     }
 }

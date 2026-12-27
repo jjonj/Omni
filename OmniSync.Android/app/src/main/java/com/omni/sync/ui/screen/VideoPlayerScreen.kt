@@ -145,13 +145,10 @@ fun VideoPlayerScreen(
 
     // Prepare the MediaSource when videoUrl or playlist changes
     LaunchedEffect(playlist, initialIndex, videoUrl) {
-        android.util.Log.d("VideoPlayer", "Preparing playback. URL: $videoUrl, Playlist size: ${playlist.size}, Index: $initialIndex")
-        
         fun createMediaItem(url: String): MediaItem {
             return if (url.startsWith("file://")) {
                 val path = url.substring(7)
                 val file = java.io.File(path)
-                android.util.Log.d("VideoPlayer", "Creating local MediaItem. Path: $path, Exists: ${file.exists()}")
                 MediaItem.fromUri(Uri.fromFile(file))
             } else if (url.startsWith("content://")) {
                 MediaItem.fromUri(Uri.parse(url))

@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omni.sync.data.repository.ProcessInfo
@@ -114,21 +115,17 @@ fun ProcessScreen(
         // ================= COMMAND SECTION =================
         Text("Command Execution", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(selected = target == "Remote", onClick = { target = "Remote" }, label = { Text("Remote · PC") })
-            FilterChip(selected = target == "Local", onClick = { target = "Local" }, label = { Text("Local · Phone") })
+            FilterChip(selected = target == "Remote", onClick = { target = "Remote" }, label = { Text("Remote PC") })
+            FilterChip(selected = target == "Local", onClick = { target = "Local" }, label = { Text("Local phone") })
         }
-        Text(
-            if (target == "Remote") "Commands run on your Windows PC."
-            else "Commands run on this Android phone. Agent commands appear here live.",
-            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
         OmniFormField(
             value = commandInput,
             onValueChange = { commandInput = it },
             label = { Text(if (target == "Remote") "PC commands (split by ';' or 'ø')" else "Phone command, e.g. help or volume show") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+            // Keyboards "correct" ls to LS, except in fields for web addresses. Those also get a / key.
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(
                 onSend = {
                     sendInput()
@@ -141,14 +138,20 @@ fun ProcessScreen(
             }
         }
 
+        if (target == "Local") {
+            PhoneCommandList(
+                entries = phoneHistory,
+                onRun = { signalRClient?.phoneCommands?.run(it) },
+                onEdit = { commandInput = it },
+                onStop = { signalRClient?.phoneCommands?.stop(it) },
+                onClear = { signalRClient?.phoneCommands?.clear(it) },
+                modifier = Modifier.fillMaxWidth().weight(1f)
+            )
+        } else {
         // Output Window with Auto-Scroll
         val scrollState = rememberScrollState()
         var isAutoScrollEnabled by remember { mutableStateOf(true) }
-        val remoteOutput by mainViewModel.commandOutput.collectAsState()
-        val outputText = if (target == "Remote") remoteOutput else phoneHistory.joinToString("\n\n") { entry ->
-            "[${entry.source}] $ ${entry.command}  ·  ${entry.state}\n${entry.output}" +
-                (entry.exitCode?.let { "[exit $it]" } ?: "")
-        }.ifBlank { "Type help to see Android commands. Commands from agents will appear here too." }
+        val outputText by mainViewModel.commandOutput.collectAsState()
 
         // Detect manual scroll direction
         LaunchedEffect(scrollState.value) {
@@ -171,7 +174,7 @@ fun ProcessScreen(
         OmniPanel(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (target == "Local") 250.dp else 120.dp)
+                .height(120.dp)
                 .padding(vertical = 8.dp),
             colors = CardDefaults.cardColors(containerColor = OmniColors.Surface)
         ) {
@@ -186,22 +189,18 @@ fun ProcessScreen(
             )
         }
 
-        if (target == "Remote") {
-            val unresolvedCount = reliableCommands.count {
-                it.state == "pending" || it.state == "unknown" || it.state == "failed"
-            }
-            // Open the delivery details separately so long histories cannot hide the process list.
-            OmniButton(onClick = { showDelivery = true }, variant = OmniButtonVariant.Ghost) {
-                Text("Command delivery" + (if (unresolvedCount > 0) " ($unresolvedCount unresolved)" else ""))
-            }
+        val unresolvedCount = reliableCommands.count {
+            it.state == "pending" || it.state == "unknown" || it.state == "failed"
+        }
+        // Open the delivery details separately so long histories cannot hide the process list.
+        OmniButton(onClick = { showDelivery = true }, variant = OmniButtonVariant.Ghost) {
+            Text("Command delivery" + (if (unresolvedCount > 0) " ($unresolvedCount unresolved)" else ""))
         }
 
         HorizontalDivider()
         Spacer(modifier = Modifier.height(16.dp))
 
         // ================= PROCESS SECTION =================
-        if (target == "Remote") {
-        
         // Header & Manual Refresh
         Row(
             modifier = Modifier.fillMaxWidth(),
