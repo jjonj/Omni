@@ -905,8 +905,11 @@ class FilesViewModel(
                 // For simplicity, let's just use app's cache directory for now.
                 // In a real app, you'd ask for WRITE_EXTERNAL_STORAGE permission
                 // and use Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                val tempFile = File(mainViewModel.applicationContext.cacheDir, entry.name + ".tmp")
-                val outputFile = File(mainViewModel.applicationContext.filesDir, entry.name) // Final destination
+                // Goes away with the other temporary copies, see clearDecryptedCache.
+                val openedDir = File(mainViewModel.applicationContext.cacheDir, "decrypted/${java.util.UUID.randomUUID()}")
+                openedDir.mkdirs()
+                val tempFile = File(openedDir, "download.tmp")
+                val outputFile = File(openedDir, namelessFile(entry.name)) // Final destination
 
                 FileOutputStream(tempFile).use { fos ->
                     while (currentOffset < totalSize) {
@@ -940,7 +943,6 @@ class FilesViewModel(
                 // Rename temp file to final file
                 if (tempFile.renameTo(outputFile)) {
                     _downloadErrorMessage.value = null
-                    Log.d("FilesViewModel", "File downloaded successfully to: ${outputFile.absolutePath}")
                     // Open the file with an appropriate app
                     openFile(outputFile)
                 } else {
@@ -948,7 +950,7 @@ class FilesViewModel(
                 }
             } catch (e: Exception) {
                 _downloadErrorMessage.value = "Download failed: ${e.message}"
-                Log.e("FilesViewModel", "File download error", e)
+                Log.e("FilesViewModel", "File download error: ${e.javaClass.simpleName}")
             } finally {
                 _isDownloading.value = false
                 _downloadingFile.value = null
@@ -1941,8 +1943,9 @@ class FilesViewModel(
 
     // ============ Downloaded Videos Management ============
     
+    /** The list holds file names, so it is only saved in a form nothing else can read. */
     private fun loadDownloadedVideos() {
-        val json = downloadedVideosPrefs.getString("downloaded_videos", null)
+        val json = downloadedVideosPrefs.getString("downloaded_videos", null)?.let(encryptionManager::openText)
         if (json != null) {
             val type = object : com.google.gson.reflect.TypeToken<List<DownloadedVideo>>() {}.type
             _downloadedVideos.value = gson.fromJson(json, type)
@@ -1951,7 +1954,16 @@ class FilesViewModel(
 
     private fun saveDownloadedVideos() {
         val json = gson.toJson(_downloadedVideos.value)
-        downloadedVideosPrefs.edit().putString("downloaded_videos", json).apply()
+        downloadedVideosPrefs.edit().putString("downloaded_videos", encryptionManager.sealText(json)).apply()
+    }
+
+    /**
+     * What a file is called on the phone. It leaves out the real name, which could otherwise be found there,
+     * but keeps the extension, which tells viewers and other apps the file's type.
+     */
+    private fun namelessFile(name: String): String {
+        val extension = name.substringAfterLast('.', "")
+        return if (extension.isEmpty()) "file" else "file.$extension"
     }
 
     /** Executes file actions serially over one selection, reporting partial failures and refreshing once. */
@@ -2183,7 +2195,7 @@ class FilesViewModel(
                 var downloadedBytes = 0L
                 val startTime = System.currentTimeMillis()
 
-                val fileName = if (isEncrypted) "$videoId.encrypted" else "$videoId.${entry.name.substringAfterLast('.')}"
+                val fileName = if (isEncrypted) "$videoId.encrypted" else videoId + namelessFile(entry.name).removePrefix("file")
                 val outputFile = File(videosDir, fileName)
                 partialOutput = outputFile
 
@@ -2192,7 +2204,7 @@ class FilesViewModel(
                 var cipher: Cipher? = null
                 
                 if (isEncrypted) {
-                    Log.d("FilesViewModel", "Initializing RSA-AES encryption for ${entry.name}")
+                    Log.d("FilesViewModel", "Initializing RSA-AES encryption")
                     val aesKey = encryptionManager.generateRandomAesKey()
                     val iv = ByteArray(16).apply { SecureRandom().nextBytes(this) }
                     
@@ -2258,7 +2270,6 @@ class FilesViewModel(
                         if (finalBytes != null) {
                             fos.write(finalBytes)
                         }
-                        Log.d("FilesViewModel", "Encryption finished for ${entry.name}")
                     }
                 } finally {
                     fos.close()
@@ -2266,7 +2277,6 @@ class FilesViewModel(
 
                 val downloadedVideo = DownloadedVideo(
                     id = videoId,
-                    originalPath = entry.path,
                     fileName = entry.name,
                     localPath = outputFile.absolutePath,
                     fileSize = entry.size,
@@ -2280,11 +2290,11 @@ class FilesViewModel(
                 saveDownloadedVideos()
 
                 _downloadErrorMessage.value = null
-                mainViewModel.addLog("Downloaded to app: ${entry.name}", com.omni.sync.ui.screen.LogType.SUCCESS)
+                mainViewModel.addLog("Downloaded to app", com.omni.sync.ui.screen.LogType.SUCCESS)
                     } catch (e: Exception) {
                         partialOutput?.delete()
                         failures.add("${entry.name}: ${e.message}")
-                        Log.e("FilesViewModel", "App download failed", e)
+                        Log.e("FilesViewModel", "App download failed: ${e.javaClass.simpleName}")
                     }
                 }
                 if (failures.isNotEmpty()) _downloadErrorMessage.value = "${files.size - failures.size}/${files.size} downloads succeeded. ${failures.joinToString("; ").take(400)}"
@@ -2313,7 +2323,7 @@ class FilesViewModel(
             // Refresh current directory to update the virtual list if we are in it
             loadDirectory(_currentPath.value)
 
-            mainViewModel.addLog("Deleted video: ${video.fileName}", com.omni.sync.ui.screen.LogType.INFO)
+            mainViewModel.addLog("Deleted downloaded file", com.omni.sync.ui.screen.LogType.INFO)
         } catch (e: Exception) {
             _errorMessage.value = "Failed to delete video: ${e.message}"
             Log.e("FilesViewModel", "Delete video error", e)
@@ -2344,12 +2354,11 @@ class FilesViewModel(
                 }
 
                 val openableFile = if (video.isEncrypted && password != null) {
-                    // Keep the original name so viewers/external apps can infer the type from the extension
                     val decryptedDir = File(mainViewModel.applicationContext.cacheDir, "decrypted/${video.id}")
                     decryptedDir.mkdirs()
-                    val decryptedFile = File(decryptedDir, video.fileName)
+                    val decryptedFile = File(decryptedDir, namelessFile(video.fileName))
                     if (!decryptedFile.exists()) {
-                        val partFile = File(decryptedDir, "${video.fileName}.part")
+                        val partFile = File(decryptedDir, "decrypted.part")
                         try {
                             decryptVideo(file, partFile, password)
                             if (!partFile.renameTo(decryptedFile)) throw Exception("Failed to finalize decrypted file")
@@ -2374,12 +2383,12 @@ class FilesViewModel(
                 }
             } catch (e: Exception) {
                 _errorMessage.value = "Failed to open file: ${e.message}"
-                Log.e("FilesViewModel", "Open downloaded file error", e)
+                Log.e("FilesViewModel", "Open downloaded file error: ${e.javaClass.simpleName}")
             }
         }
     }
 
-    /** Deletes plaintext copies left in the cache by [openDownloadedFile]. */
+    /** Deletes the readable copies left in the cache by [openDownloadedFile] and [startFileDownload]. */
     fun clearDecryptedCache() {
         val cacheDir = getApplication<Application>().cacheDir
         File(cacheDir, "decrypted").deleteRecursively()

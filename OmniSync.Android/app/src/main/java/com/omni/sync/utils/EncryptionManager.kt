@@ -1,6 +1,8 @@
 package com.omni.sync.utils
 
 import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.util.Log
 import java.io.*
@@ -98,6 +100,36 @@ class EncryptionManager(private val context: Context) {
         digest.update(salt)
         val keyBytes = digest.digest(password.toByteArray(Charsets.UTF_8))
         return SecretKeySpec(keyBytes, "AES")
+    }
+
+    // --- Saved text that can't be read outside the app ---
+
+    /** A key only this app can use. Android keeps it, so it is never in a file. */
+    private fun deviceKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey("saved_text", null) as? SecretKey)?.let { return it }
+        val use = KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
+            init(KeyGenParameterSpec.Builder("saved_text", use)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+        }.generateKey()
+    }
+
+    /** Scrambles text before it is saved, for example a list of file names. No password needed. */
+    fun sealText(text: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, deviceKey()) }
+        return Base64.encodeToString(cipher.iv + cipher.doFinal(text.toByteArray()), Base64.NO_WRAP)
+    }
+
+    /** Reads text saved by [sealText], or null if it can't be read. */
+    fun openText(sealed: String): String? = try {
+        val bytes = Base64.decode(sealed, Base64.NO_WRAP)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, deviceKey(), GCMParameterSpec(128, bytes, 0, 12))
+        String(cipher.doFinal(bytes, 12, bytes.size - 12))
+    } catch (e: Exception) {
+        null
     }
 
     // --- File Encryption Helpers ---
